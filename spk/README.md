@@ -44,7 +44,7 @@ Einspielen und behalten die Daten, statt nebeneinander um Port und
 `docker/MPD/data` zu streiten. Welche Ausgabe läuft, zeigt die Fußzeile
 („· Core“) bzw. `edition` in `/api/version`.
 
-Core bauen: `bash scripts/export-core.sh ~/AI-Projects/mpd-core && cd ~/AI-Projects/mpd-core && bash spk/build.sh`
+Core bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-core && cd ~/AI-Projects/myphotodiary/mpd-core && bash spk/build.sh`
 
 ## Aufbau
 
