@@ -53,6 +53,21 @@ der [Installationsanleitung](spk/docs/MPD_Installationsanleitung_v0_2.pdf) (PDF)
   Formulierungshilfe ist die einzige Funktion, die mit einem fremden Dienst
   spricht — und nur, wenn du sie einschaltest.
 
+## Ein Blick hinein
+
+![Eine Albumseite: Text, Anreisekarte, Kapitelüberschrift und ein Foto](screenshots/album-tagebuch.jpg)
+
+*Ein Album liest sich wie eine Seite: Text, die Anreise auf der Karte, Kapitelüberschriften und Fotos, in der Reihenfolge, die du festlegst.*
+
+| | |
+|---|---|
+| ![Eine GPX-Tour mit Höhenprofil und eine Tonaufnahme](screenshots/tour-und-ton.jpg) | ![Eine Eintrittskarte als Dokument und eine Route durch die Stadt](screenshots/dokument-und-karte.jpg) |
+| Eine GPX-Tour mit Höhenprofil, darunter eine Tonaufnahme | Eine Eintrittskarte als Dokument, eine Route durch die Stadt auf der Karte |
+| ![Das Theme-Menü](screenshots/themes.jpg) | ![Die Statistik-Seite](screenshots/stats.jpg) |
+| Neun Themes, von Dunkel und Sepia bis Filmstreifen und Kacheln | Statistik über den ganzen Bestand |
+
+Alle Bilder stammen aus der Demo-Installation mit gemeinfreien Fotos.
+
 ## Was MPD kann
 
 **Alben und Schreiben**

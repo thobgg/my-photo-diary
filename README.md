@@ -50,6 +50,21 @@ accounts in a wizard, and needs Container Manager. See the
   is the only feature that talks to an outside service, and only when you
   switch it on.
 
+## A look inside
+
+![An album page: text, a route map, a chapter heading and a photo](screenshots/album-tagebuch.jpg)
+
+*An album reads like a page: text, the route of the journey on a map, chapter headings and photos, in the order you set.*
+
+| | |
+|---|---|
+| ![A GPX tour with elevation profile and a sound recording](screenshots/tour-und-ton.jpg) | ![A ticket as a document element and a route through the city](screenshots/dokument-und-karte.jpg) |
+| A GPX tour with elevation profile, below it a sound recording | A ticket kept as a document, a route through the city on the map |
+| ![The theme menu](screenshots/themes.jpg) | ![The statistics page](screenshots/stats.jpg) |
+| Nine themes, from dark and sepia to film strip and tiles | Statistics over the whole collection |
+
+All pictures are from the demo installation with public-domain photos.
+
 ## What MPD includes
 
 **Albums and writing**
