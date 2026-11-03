@@ -38,7 +38,7 @@ alles frei ist, ist das Geschichte; ein altes Core-Paket wird vom
 nächsten Update ersetzt und behält die Daten, weil die Paket-ID dieselbe
 blieb.)*
 
-Aus dem Export bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-core && cd ~/AI-Projects/myphotodiary/mpd-core && bash spk/build.sh`
+Aus dem Export bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-export && cd ~/AI-Projects/myphotodiary/mpd-export && bash spk/build.sh`
 
 ## Verteilen: private Paketquelle
 

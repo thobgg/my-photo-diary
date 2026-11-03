@@ -20,7 +20,7 @@ There is no paid edition and nothing to unlock.
 ## Install on Synology
 
 A Synology package (`.spk`) for DSM 7 is published with the
-[releases](https://github.com/thobgg/my-photo-diary-core/releases). It
+[releases](https://github.com/thobgg/my-photo-diary/releases). It
 installs through Package Center → Manual Install, asks for your photo share and
 accounts in a wizard, and needs Container Manager. See the
 [installation guide](spk/docs/MPD_Installationsanleitung_v0_2.pdf) (PDF, German; a bilingual HTML version ships inside the package).
@@ -128,8 +128,8 @@ accounts in a wizard, and needs Container Manager. See the
 Requirements: Docker with Compose, about 1 GB of RAM, and your photos in folders.
 
 ```bash
-git clone https://github.com/thobgg/my-photo-diary-core.git
-cd my-photo-diary-core
+git clone https://github.com/thobgg/my-photo-diary.git
+cd my-photo-diary
 
 mkdir -p photos homes data
 printf 'MPD_PHOTO_SHARED=/photos\nMPD_HOMES_ROOT=/homes\n' > mpd.env
