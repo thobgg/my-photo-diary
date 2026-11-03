@@ -2,7 +2,7 @@
 routers/notify.py
 My Photo Diary v2 — Benachrichtigungs-API für die native App (additiv 09/2026).
 
-Konzept: docs/API_CHANGES.md. Kein FCM, kein ntfy — die App pollt
+Konzept: privat/docs/API_CHANGES.md. Kein FCM, kein ntfy — die App pollt
 (WorkManager, ~15 min) bzw. long-pollt im Vordergrund (`wait`-Parameter).
 Auth wie überall: Bearer-Token oder mpd_session-Cookie (require_session).
 

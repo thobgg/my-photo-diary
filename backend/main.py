@@ -93,7 +93,12 @@ def _read_version() -> str:
             cwd=Path(__file__).parent,
             text=True, stderr=subprocess.DEVNULL,
         ).strip()
-        return f"{PRODUCT_VERSION}.{count}"
+        offset = 0
+        try:
+            offset = int((Path(__file__).parent / "build_offset.txt").read_text().strip() or 0)
+        except Exception:
+            pass
+        return f"{PRODUCT_VERSION}.{offset + int(count)}"
     except Exception:
         pass
     return f"{PRODUCT_VERSION}.0"

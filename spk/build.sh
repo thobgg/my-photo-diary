@@ -12,23 +12,18 @@ ROOT="$(cd "${HERE}/.." && pwd)"
 # gitignored — in einer CI mit flachem Checkout fehlt sie oder ist falsch (der Server-Chat
 # baute so ein "3.0.1"). Deshalb hier selbst rechnen und die Datei nur als Gegenprobe nehmen.
 #
-# Liegt .mpd-core-export im Baum, ist das der Export des oeffentlichen Repos
-# (scripts/export-core.sh im privaten Repo): ohne Git-Historie, die Version steht in jener
-# Datei. Bis zum 03.11.2026 hiess das Paket dann "Core" (Ausgabe ohne die Plus-Module); seit
-# alles frei ist, entsteht aus beiden Baeumen dasselbe Paket "My Photo Diary".
-if [ -f "${ROOT}/.mpd-core-export" ]; then
-  APPVER="$(sed -n 's/^version=//p' "${ROOT}/.mpd-core-export")"
-  [ -n "${APPVER}" ] || { echo "✗ .mpd-core-export ohne version= — Abbruch."; exit 1; }
-else
-  PRODUCT="$(tr -d '[:space:]' < "${ROOT}/backend/product_version.txt" 2>/dev/null || echo 3.0)"
-  COUNT="$(git -C "${ROOT}" rev-list --count HEAD 2>/dev/null || echo 0)"
-  APPVER="${PRODUCT}.${COUNT}"
-  if [ -r "${ROOT}/backend/version.txt" ]; then
-    FILEVER="$(tr -d '[:space:]' < "${ROOT}/backend/version.txt")"
-    [ "${FILEVER}" = "${APPVER}" ] || echo "  Hinweis: version.txt sagt ${FILEVER}, gerechnet ist ${APPVER} — es gilt ${APPVER}"
-  fi
-  [ "${COUNT}" -gt 0 ] || { echo "✗ Keine Git-Historie gefunden — Version waere ${APPVER}. Abbruch."; exit 1; }
+# Build-Nummer = Offset + Commit-Anzahl. Der Offset (backend/build_offset.txt) fuehrt die
+# Zaehlung des privaten Vorgaenger-Repos weiter: 3.0.512 war am 03.11.2026 der erste Stand
+# dieses Repos, und Synology bietet ein Update nur bei steigender Versionsnummer an.
+PRODUCT="$(tr -d '[:space:]' < "${ROOT}/backend/product_version.txt" 2>/dev/null || echo 3.0)"
+OFFSET="$(tr -d '[:space:]' < "${ROOT}/backend/build_offset.txt" 2>/dev/null || echo 0)"
+COUNT="$(git -C "${ROOT}" rev-list --count HEAD 2>/dev/null || echo 0)"
+APPVER="${PRODUCT}.$((OFFSET + COUNT))"
+if [ -r "${ROOT}/backend/version.txt" ]; then
+  FILEVER="$(tr -d '[:space:]' < "${ROOT}/backend/version.txt")"
+  [ "${FILEVER}" = "${APPVER}" ] || echo "  Hinweis: version.txt sagt ${FILEVER}, gerechnet ist ${APPVER} — es gilt ${APPVER}"
 fi
+[ "${COUNT}" -gt 0 ] || { echo "✗ Keine Git-Historie gefunden — Version waere ${APPVER}. Abbruch."; exit 1; }
 BUILD="${1:-$(tr -d '[:space:]' < "${HERE}/BUILD")}"
 VERSION="${APPVER}-${BUILD}"
 DIST="${HERE}/dist"

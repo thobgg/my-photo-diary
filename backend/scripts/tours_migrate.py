@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Umzug der Touren aus shared/tours/ in die Durchlauf-Ordner der Jahre
-(docs/specs/TOURS.md §5) — Notausgang ohne Oberflaeche. Der gewoehnliche
+(privat/docs/specs/TOURS.md §5) — Notausgang ohne Oberflaeche. Der gewoehnliche
 Weg sind die Knoepfe auf /tours (Admin); beide rufen core/tours_migrate.py.
 
 Aufruf im Container:

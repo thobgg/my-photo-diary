@@ -1,7 +1,7 @@
 """
 core/keep.py — Rettungskopie ausserhalb des Datenordners.
 
-Spec: docs/specs/DATENMITNAHME.md
+Spec: privat/docs/specs/DATENMITNAHME.md
 
 Beim Deinstallieren entfernt der Docker-Worker `docker/MPD/data` restlos —
 Konten, Standortverlauf und ausgerechnet auch die nächtlichen

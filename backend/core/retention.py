@@ -2,7 +2,7 @@
 core/retention.py
 
 Ein Muster fuer alle Ablagen, die von selbst wachsen — E1 aus
-`docs/specs/DATEIABLAGE.md`.
+`privat/docs/specs/DATEIABLAGE.md`.
 
 Vorher standen im Haus vier Regeln nebeneinander: rollend nach Anzahl bei
 den Album-Sicherungen, nach Ablaufzeit bei den Sitzungen, nach Alter beim

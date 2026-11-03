@@ -13,7 +13,7 @@ POST   /api/tours/migrate/undo             letzten Umzug zurueckdrehen (Admin)
 GET    /api/tours/{filename}               alt: GPX nur per Name (App)
 POST   /api/tours/copy                     alt: wie place, fuer aeltere App-Staende
 
-Seit 29.09.2026 (docs/specs/TOURS.md): Touren liegen nicht mehr alle in
+Seit 29.09.2026 (privat/docs/specs/TOURS.md): Touren liegen nicht mehr alle in
 `shared/tours/`, sondern offen im Durchlauf-Ordner des Jahres und
 eingefuegt im Albumordner. Die Liste kommt aus `core/tours_index.py`.
 

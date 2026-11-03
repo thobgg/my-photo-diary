@@ -3,7 +3,7 @@
 Dünner Wrapper um Docker: Das Paket bringt Quellen und Dockerfile mit, und der
 **Docker-Worker des Container Managers** baut beim Installieren das Image auf
 der NAS und betreibt den Container (`conf/resource`). Es gibt kein eigenes
-Compose im Paket. Aufbau, Befunde und Stand: `docs/specs/SPK.md`.
+Compose im Paket. Aufbau, Befunde und Stand: `privat/docs/specs/SPK.md`.
 
 > Diese Datei wurde am 19.09.2026 auf den Code-Stand gebracht. Vorher
 > beschrieb sie an mehreren Stellen den Entwurf vom 02.09.: Skripte als
@@ -18,32 +18,25 @@ spk/build.sh 29       # explizite Build-Nummer → MPD-<Produkt>.<Commits>-29.sp
 ```
 
 Ergebnis: `spk/dist/MPD-<version>.spk`. Die Version rechnet `build.sh` aus
-`backend/product_version.txt` und `git rev-list --count` (z. B. `3.0.437-28`);
-ohne Git-Historie bricht der Bau ab. Braucht `rsync`, `tar`, `inkscape` (Icons
+`backend/product_version.txt`, `backend/build_offset.txt` (512, führt die Zählung des
+alten privaten Repos weiter) und `git rev-list --count` (z. B. `3.0.517-28`); ohne
+Git-Historie bricht der Bau ab. Braucht `rsync`, `tar`, `inkscape` (Icons
 aus `frontend/img/brand/mpd-logo-plain.svg`). Kein spksrc, kein pkgscripts.
 
-**Vorher `docs/OFFEN.md` lesen und abräumen** (siehe `NOTIZEN.md`, „Neue Version auf die NAS").
+**Vorher `privat/docs/OFFEN.md` lesen und abräumen** (siehe `privat/NOTIZEN.md`, „Neue Version auf die NAS").
 
-### Ein Paket, aus zwei Bäumen baubar
+### Ein Paket
 
 Das Paket heißt `MPD-<version>.spk`, Paket-ID `MPD`, Anzeigename „My Photo
-Diary“ — egal, ob es aus diesem Repo oder aus dem Export für das
-öffentliche Repo gebaut wird. Im Export gibt es keine Git-Historie; dort
-liest `build.sh` die Version aus `.mpd-core-export`, das
-`scripts/export-core.sh` schreibt.
-
-*(Vom 19.09. bis zum 03.11.2026 gab es zwei Ausgaben: „My Photo Diary
-Core“ ohne die Plus-Module und das volle Paket mit Lizenzprüfung. Seit
-alles frei ist, ist das Geschichte; ein altes Core-Paket wird vom
-nächsten Update ersetzt und behält die Daten, weil die Paket-ID dieselbe
-blieb.)*
-
-Aus dem Export bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-export && cd ~/AI-Projects/myphotodiary/mpd-export && bash spk/build.sh`
+Diary“. *(Vom 19.09. bis zum 03.11.2026 gab es zwei Ausgaben, „My Photo Diary
+Core“ ohne die Plus-Module und das volle Paket mit Lizenzprüfung, gebaut aus
+zwei Bäumen. Ein altes Core-Paket wird vom nächsten Update ersetzt und behält
+die Daten, weil die Paket-ID dieselbe blieb.)*
 
 ## Verteilen: private Paketquelle
 
-`bash scripts/paketquelle.sh` nach dem Bau (nur im privaten Repo, nicht im
-Kern-Export). Es schreibt `index.json`, Symbole und das neueste Paket per
+`bash privat/scripts/paketquelle.sh` nach dem Bau (liegt in `privat/`, weil es
+die NAS-Adresse kennt). Es schreibt `index.json`, Symbole und das neueste Paket per
 SSH nach `docker/MPD/data/paketquelle/` — nur dorthin. MPD liefert den
 Ordner unter `/paketquelle/` aus, aber nur an direkte Anfragen aus dem
 Heimnetz (`backend/routers/paketquelle.py`). Einmal eintragen: Paket-Zentrum
@@ -103,7 +96,7 @@ und Standortverlauf.** Wer sie behalten will, kopiert den Ordner vorher weg.
 hat es nie gegeben — `MPD.keep` kommt im ganzen Code kein einziges Mal vor.
 Keine Ungenauigkeit, sondern eine Falle: Wer es las, deinstallierte im
 Vertrauen darauf. Aufgefallen am 14.09. beim Schreiben von
-`docs/specs/DATENMITNAHME.md` §8.)*
+`privat/docs/specs/DATENMITNAHME.md` §8.)*
 
 Der Standortverlauf ist davon inzwischen ausgenommen: Er liegt seit dem
 14.09. zusätzlich in jedem persönlichen Foto-Ordner unter `.mpd-keep`
@@ -172,7 +165,7 @@ Installation neu entsteht, bekommt seinen Bereich erst nach einem Stopp/Start de
 - Der Container läuft als root (der Worker legt ihn so an). Eingehängt sind nur die
   Foto-Freigabe, die acht Steckplätze, `data` und `target/conf`. Ein Non-root-Container
   scheitert derzeit an den Datei-Eigentümern im Fotobaum.
-- **Eine Speichergrenze setzt das Paket nicht.** Die Empfehlung aus `NOTIZEN.md`
+- **Eine Speichergrenze setzt das Paket nicht.** Die Empfehlung aus `privat/NOTIZEN.md`
   (`mem_limit` ~1 GB auf kleineren NAS) ist im Paket nicht umgesetzt. Ob der Worker dafür
   einen Schlüssel kennt, ist ungeprüft — Vorsicht: Undokumentierte Schlüssel haben die
   Installation schon abbrechen lassen (`SPK.md` §6.1).

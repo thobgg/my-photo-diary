@@ -155,12 +155,12 @@ def apply_transforms(src_path: Path, params: dict) -> bytes:
     # │                                                                  │
     # │ Wer hier die REIHENFOLGE (Helligkeit → Kontrast → Saettigung),   │
     # │ die Faktorformel (1 + wert/100) oder die Pillow-Klassen aendert, │
-    # │ muss es in docs/API_CHANGES.md eintragen. Sonst rechnen zwei     │
+    # │ muss es in privat/docs/API_CHANGES.md eintragen. Sonst rechnen zwei     │
     # │ verschieden — und das sieht man einem Foto nicht an: Es ist       │
     # │ nicht kaputt, es ist nur anders. Kein Test hier faengt das,       │
     # │ weil beide Seiten je fuer sich richtig bleiben.                   │
     # │                                                                  │
-    # │ Aenderungen gehoeren nach docs/API_CHANGES.md, auch wenn sich    │
+    # │ Aenderungen gehoeren nach privat/docs/API_CHANGES.md, auch wenn sich    │
     # │ kein Feld aendert — der Vertrag ist hier die Rechnung.           │
     # └──────────────────────────────────────────────────────────────────┘
     brightness = int(params.get("brightness", 0) or 0)

@@ -9,6 +9,7 @@ Abgrenzung zu den anderen Dokumenten:
 |---|---|
 | `README.de.md` | *Was* ist das, *welche* Dateien gibt es, *wie* setze ich es auf |
 | **`ARCHITEKTUR.md`** (hier) | *Wie* hängt das zusammen, *wo* fasse ich etwas an |
+| `privat/NOTIZEN.md` | Arbeitsanweisungen, Entscheidungen, offene Punkte — nicht im öffentlichen Repo |
 
 Stand: 03.11.2026. Zeilennummern sind Orientierungswerte, keine Zusagen.
 
@@ -261,7 +262,7 @@ main.py            App, 2 Middlewares, Login/Logout, Lifespan
   │    ratelimit.py                              Querschnitt
   │    trails_*.py / geo_place.py / gpx_meta.py  (Trails, Tours)
   │    tours_index.py / tours_migrate.py         (Touren überall im Bestand,
-  │                                               Umzug aus tours/ — docs/specs/TOURS.md)
+  │                                               Umzug aus tours/ — privat/docs/specs/TOURS.md)
   │
   └─ diary_memories/   Memories: Tagesmeldung „heute vor X Jahren“ (Kern)
 ```
@@ -594,7 +595,7 @@ Einfügen, Löschen und Umzug über `/api/tours/…`.
 
 Seit 29.09.2026 liegen Touren nicht mehr in `shared/tours/`, sondern offen
 im Durchlauf-Ordner des Jahres und eingefügt im Albumordner
-(`docs/specs/TOURS.md`). Eine zweite Verwendung zeigt per `source_album`
+(`privat/docs/specs/TOURS.md`). Eine zweite Verwendung zeigt per `source_album`
 auf die Datei, statt sie zu kopieren.
 
 ---

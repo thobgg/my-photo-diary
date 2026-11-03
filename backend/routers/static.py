@@ -80,7 +80,7 @@ async def hilfe_pdf(request: Request):
     Liegt in `frontend/`, nicht in `docs/`: Von dort geht es ohne eigenen
     Schritt ins Paket (build.sh rsynct `frontend/` komplett) und ist im
     bind-gemounteten Betrieb ohne Image-Neubau aktuell. Erzeugt wird es aus
-    `docs/specs/MPD_Benutzerhandbuch_v1_0.tex` — der Bauhinweis steht in
+    `privat/docs/specs/MPD_Benutzerhandbuch_v1_0.tex` — der Bauhinweis steht in
     dessen Kopf."""
     path = _FRONTEND / "MPD-Benutzerhandbuch.pdf"
     if not path.exists():

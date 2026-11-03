@@ -1,0 +1,12 @@
+#!/bin/bash
+# Schreibt backend/version.txt nach jedem Commit: <Produkt>.<Build>.
+#   Produkt = backend/product_version.txt (von Hand), Build = Offset + Commit-Anzahl.
+#   Der Offset (backend/build_offset.txt) traegt die Zaehlung des privaten
+#   Vorgaenger-Repos weiter (3.0.512 war der erste oeffentliche Stand, 03.11.2026);
+#   Synology verlangt fuer Updates monoton steigende Versionen.
+# Aktivieren: git config core.hooksPath tools/git-hooks
+root="$(git rev-parse --show-toplevel)"
+product="$(tr -d '[:space:]' < "${root}/backend/product_version.txt" 2>/dev/null)"; [ -n "$product" ] || product="3.0"
+offset="$(tr -d '[:space:]' < "${root}/backend/build_offset.txt" 2>/dev/null)"; [ -n "$offset" ] || offset=0
+count=$(git rev-list --count HEAD)
+echo "${product}.$((offset + count))" > "${root}/backend/version.txt"

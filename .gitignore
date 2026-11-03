@@ -20,3 +20,6 @@ backend/version.txt
 data/
 photos/
 homes/
+
+# Privates: Notizen, Specs, Werkbank-Compose, Skripte mit NAS-Adressen — eigenes lokales Git-Repo darin, nie nach GitHub
+privat/

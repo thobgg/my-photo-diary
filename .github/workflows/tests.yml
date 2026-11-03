@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Versionsdatei erzeugen (sonst nur vom post-commit-Hook)
-        run: echo "$(tr -d '[:space:]' < backend/product_version.txt).$(git rev-list --count HEAD)" > backend/version.txt
+        run: echo "$(tr -d '[:space:]' < backend/product_version.txt).$(( $(tr -d '[:space:]' < backend/build_offset.txt) + $(git rev-list --count HEAD) ))" > backend/version.txt
       - name: Werkzeuge
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends inkscape rsync
       - name: Paket bauen

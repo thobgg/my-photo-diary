@@ -1,4 +1,4 @@
-"""MPD Tours nach dem Umbau (docs/specs/TOURS.md, 29.09.2026):
+"""MPD Tours nach dem Umbau (privat/docs/specs/TOURS.md, 29.09.2026):
 Touren liegen offen im Durchlauf-Ordner des Jahres oder im Albumordner,
 /api/tours listet alle, Einfuegen verschiebt, Loeschen geht in den
 Papierkorb und ist gesperrt, solange ein Album die Tour benutzt.

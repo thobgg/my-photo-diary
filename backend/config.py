@@ -126,7 +126,7 @@ GEOCODE_NIGHTLY    = int(_cfg.get("MPD_GEOCODE_NIGHTLY", "360"))
 GEOCODE_LANG       = _cfg.get("MPD_GEOCODE_LANG", "de")
 TRAILS_EXPORT_HOUR = int(_cfg.get("MPD_TRAILS_EXPORT_HOUR", "4"))
 
-# Verfallsregeln (E1 aus docs/specs/DATEIABLAGE.md, core/retention.py).
+# Verfallsregeln (E1 aus privat/docs/specs/DATEIABLAGE.md, core/retention.py).
 # Ein Muster fuer alle Ablagen, die von selbst wachsen: behalten wird, was zu
 # den N neuesten gehoert UND juenger als D Tage ist; 0 schaltet die jeweilige
 # Grenze ab, der juengste Stand bleibt immer. Aufgeraeumt wird nachts.
@@ -142,7 +142,7 @@ TRAILS_SNAPSHOT_DAYS = int(_cfg.get("MPD_TRAILS_SNAPSHOT_DAYS", "90"))
 THUMB_SWEEP_ENABLED    = _cfg.get("MPD_THUMB_SWEEP", "0") == "1"
 THUMB_SWEEP_GRACE_DAYS = int(_cfg.get("MPD_THUMB_SWEEP_GRACE_DAYS", "7"))
 
-# Rettungskopie (core/keep.py, docs/specs/DATENMITNAHME.md).
+# Rettungskopie (core/keep.py, privat/docs/specs/DATENMITNAHME.md).
 # Beim Deinstallieren entfernt der Docker-Worker den ganzen Datenordner. Was
 # unersetzlich ist, liegt deshalb zusaetzlich dort, wo DSM nicht hinlangt:
 # im Fotobestand bzw. im persoenlichen Foto-Ordner, in einem Unterordner mit

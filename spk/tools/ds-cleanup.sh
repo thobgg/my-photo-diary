@@ -2,7 +2,7 @@
 # Räumt eine gescheiterte MPD-Paketinstallation auf einer DSM-7-NAS vollständig auf.
 # Als root ausführen (sudo -i). Fasst ausschließlich Dinge mit dem Namen MPD an — plus DSMs
 # Paket-Existenzcache, den DSM danach aus /var/packages neu aufbaut.
-# Hintergrund: docs/specs/SPK.md §6.4 („repair"-Schleife).
+# Hintergrund: privat/docs/specs/SPK.md §6.4 („repair"-Schleife).
 set -u
 PKG=MPD
 echo "1) synopkg uninstall (darf scheitern)"; synopkg uninstall "$PKG" 2>/dev/null

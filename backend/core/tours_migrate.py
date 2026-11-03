@@ -1,6 +1,6 @@
 """
 core/tours_migrate.py — Umzug der Touren aus shared/tours/ in die
-Durchlauf-Ordner der Jahre (docs/specs/TOURS.md §5)
+Durchlauf-Ordner der Jahre (privat/docs/specs/TOURS.md §5)
 
 Zwei Oberflaechen, ein Code: die Knoepfe auf /tours (Admin) und das
 Skript `backend/scripts/tours_migrate.py` als Notausgang. Auf der NAS

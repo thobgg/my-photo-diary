@@ -466,7 +466,7 @@ async def delete_photo_file(request: Request, space: str, album_name: str, body:
 #
 # Roher Body statt Multipart: keine neue Abhängigkeit (python-multipart),
 # OkHttp streamt PUT-Bytes direkt, und der Server schreibt atomar
-# (tmp + os.replace). Vertrag: docs/API_CHANGES.md.
+# (tmp + os.replace). Vertrag: privat/docs/API_CHANGES.md.
 # ---------------------------------------------------------------------------
 
 def _same_bytes(a: Path, b: Path) -> bool:

@@ -1,7 +1,7 @@
 """
 core/tours_index.py — Alle Touren des Familienbestands, egal wo sie liegen
 
-Spec: docs/specs/TOURS.md (28.09.2026). Bis dahin lagen alle GPX flach in
+Spec: privat/docs/specs/TOURS.md (28.09.2026). Bis dahin lagen alle GPX flach in
 `shared/tours/`, und `/tours` las nur diesen Ordner. Jetzt gilt: offen im
 Durchlauf-Ordner des Jahres (`shared/2024/`), eingefuegt im Albumordner.
 `/tours` bleibt die Uebersicht ueber ALLE — Ablage und Ansicht sind

@@ -38,6 +38,10 @@ not.
    pytest -q
    ```
 
+   Optional, once: `git config core.hooksPath tools/git-hooks`. The shipped
+   hooks refuse commits that carry private addresses or keys and keep
+   `backend/version.txt` current.
+
 4. Follow the style of the surrounding code: plain HTML/CSS/JS without a build
    step in the frontend; business logic in `backend/core/`, HTTP in
    `backend/routers/`. `ARCHITEKTUR.md` explains where things live.

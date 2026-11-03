@@ -4,7 +4,7 @@ Aufnahmeorte der Fotos gebündelt (05.09.2026, additiv).
 
 GET /api/photos/geo — die Koordinaten vieler Fotos in einem Aufruf, als
 Kartenebene über Tagesweg und Heatmap (angefordert von der App,
-docs/API_CHANGES.md). Bisher gab es die Koordinaten nur einzeln
+privat/docs/API_CHANGES.md). Bisher gab es die Koordinaten nur einzeln
 (/api/photo/…/exif, ein Aufruf je Bild) oder zu 5-km-Zellen verdichtet
 (/api/stats/geo) — beides für eine Karte über Jahre untauglich.
 

@@ -15,7 +15,7 @@ Cache-Vorwärmen). Bis zum 19.09.2026 lag die ganze Instanz in
 diary_memories/; fehlte das Modul, setzte main.py stille Platzhalter ein,
 und mit Memories verschwanden auch Aufräumen, Rettungskopie und die
 Benachrichtigungen — ohne Fehler, nur mit einer Warnzeile im Log
-(docs/specs/VEROEFFENTLICHUNG.md §5, Punkt 7).
+(privat/docs/specs/VEROEFFENTLICHUNG.md §5, Punkt 7).
 """
 
 import asyncio
@@ -77,7 +77,7 @@ def start_scheduler() -> AsyncIOScheduler:
         replace_existing = True,
     )
 
-    # Rettungskopie (core/keep.py, docs/specs/DATENMITNAHME.md).
+    # Rettungskopie (core/keep.py, privat/docs/specs/DATENMITNAHME.md).
     # Bewusst VOR dem Aufräumen: Erst in Sicherheit bringen, dann wegräumen.
     # Und vor dem Trails-Lauf um 04:00, damit der Sicherungspunkt nicht
     # mitten in den Export fällt.

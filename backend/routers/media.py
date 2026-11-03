@@ -35,7 +35,7 @@ def _etag_headers(source: Path) -> tuple:
     per If-None-Match revalidieren — die Antwort ist dann ein 304 ohne
     Body (Kosten serverseitig: ein stat()). Ersetzt das blinde
     max-age=86400, mit dem jeder Client Edits bis zu 24 h verpasste
-    (offener Punkt aus NOTIZEN.md, aufgeschlagen am 01.09.2026 beim
+    (offener Punkt aus privat/NOTIZEN.md, aufgeschlagen am 01.09.2026 beim
     Foto-Edit aus der nativen App)."""
     etag = f'"{etag_for(source)}"'
     return etag, {"ETag": etag, "Cache-Control": "no-cache"}

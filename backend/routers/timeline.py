@@ -1,7 +1,7 @@
 """
 routers/timeline.py
 My Photo Diary v2 — GET /api/timeline: chronologische Medienansicht
-(native App, additiv 09/2026). Vertrag: docs/API_CHANGES.md.
+(native App, additiv 09/2026). Vertrag: privat/docs/API_CHANGES.md.
 
 Grundpaket (Entscheidung 03.09.2026): Der Zeitstrahl ist die
 Grund-Blätteransicht — KEIN Modul-Gating (das kurzlebige Modul

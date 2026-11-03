@@ -1,4 +1,4 @@
-"""Rettungskopie (core/keep.py, docs/specs/DATENMITNAHME.md).
+"""Rettungskopie (core/keep.py, privat/docs/specs/DATENMITNAHME.md).
 
 Der Punkt dieser Tests: Beim Deinstallieren entfernt der Docker-Worker den
 ganzen Datenordner. Was hier geprueft wird, ist die Zusage, dass die

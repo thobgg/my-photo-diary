@@ -30,7 +30,7 @@ from core.thumb_pipeline import compute_photo_meta, warm_thumbs, get_thumb_path,
 # von asyncio.to_thread nicht sättigen — beim ersten Wärmen der
 # Durchlauf-Ordner blockierte er sonst API-Aufrufe (Timeline-Index,
 # Thumb-Erzeugung) minutenlang. 3 Threads deckeln zugleich die
-# Pillow-RAM-Spitzen (NOTIZEN.md: ~320 MB je 100-MP-Decode).
+# Pillow-RAM-Spitzen (privat/NOTIZEN.md: ~320 MB je 100-MP-Decode).
 # Größe via MPD_WARMER_THREADS (Default 3) — SPK-Wizard kann auf
 # 2-GB-Geräten 1-2 setzen (Kleine-NAS-Tauglichkeit, 03.09.2026).
 from config import WARMER_ENABLED, WARMER_THREADS
@@ -86,7 +86,7 @@ async def _warm_folder_thumbs(album_dir: Path) -> int:
         and f.suffix.lower() in PHOTO_EXTS
     ]
     # Nur thumb+cover (Timeline-Bedarf) — preview/full für unkuratierte
-    # Massen wäre die 36-Minuten-Falle aus NOTIZEN.md in neu (03.09.2026:
+    # Massen wäre die 36-Minuten-Falle aus privat/NOTIZEN.md in neu (03.09.2026:
     # 46-min-Grind über 24 json-lose Shared-Ordner).
     _DURCHLAUF_SIZES = ("thumb", "cover")
     todo = [p for p in photos

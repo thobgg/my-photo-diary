@@ -1,4 +1,4 @@
-"""Umzug aus shared/tours/ (docs/specs/TOURS.md §5): plan aendert nichts,
+"""Umzug aus shared/tours/ (privat/docs/specs/TOURS.md §5): plan aendert nichts,
 run verschiebt mit Protokoll, undo stellt den Ausgangszustand wieder her.
 Nachgebaute Daten in tmp_path — nie der echte Bestand."""
 import hashlib
