@@ -18,6 +18,7 @@ deshalb IMMER — nicht mehr nur, wenn eine ntfy-URL konfiguriert ist.
 Scanner needs no Photos API (only FS access to album folders).
 """
 
+import asyncio
 import logging
 from datetime import date
 
@@ -124,7 +125,10 @@ async def _run_daily_job(photo_base):
             elif scope != "personal":
                 shared_rcpt.append(user)
 
-        results = scan(
+        # Scans laufen im Thread: synchron im Event-Loop blockierten sie den
+        # ganzen Server, solange sie dauern — und damit auch den Scheduler.
+        results = await asyncio.to_thread(
+            scan,
             photo_base   = photo_base,
             target_date  = today,
             current_year = today.year,
@@ -136,13 +140,28 @@ async def _run_daily_job(photo_base):
 
         # personal: nur der eigene Bestand; both (Vorgabe seit 26.09.2026):
         # eigener Bestand und Familienalben in einer Meldung.
+        #
+        # JE NUTZER abgesichert (13.10.2026): Vorher fing ein einziges
+        # try den ganzen Job — scheiterte der Scan eines persoenlichen
+        # Bereichs, bekam dieser Nutzer GAR KEINE Meldung, auch nicht die
+        # der Familienalben, die er bis 26.09. (Scope shared) noch bekam.
+        # Jetzt: Fehler mit Nutzer im Log, bei both trotzdem die Familien-
+        # meldung, und die weiteren Nutzer laufen weiter.
         for rec, scope in own_users:
-            r = scan(
-                photo_base   = rec.personal_path,
-                target_date  = today,
-                current_year = today.year,
-                url_space    = "personal",
-            )
+            try:
+                r = await asyncio.to_thread(
+                    scan,
+                    photo_base   = rec.personal_path,
+                    target_date  = today,
+                    current_year = today.year,
+                    url_space    = "personal",
+                )
+            except Exception as e:
+                log.error("DiaryMemories: eigener Bestand von %s nicht lesbar (%s): %s",
+                          rec.username, scope, e, exc_info=True)
+                r = []
+                if scope != "both":
+                    continue
             if scope == "both":
                 r = merge_year_blocks(results, r)
             if r:
@@ -152,3 +171,4 @@ async def _run_daily_job(photo_base):
 
     except Exception as e:
         log.error("DiaryMemories job error: %s", e, exc_info=True)
+

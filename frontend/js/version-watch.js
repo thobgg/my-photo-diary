@@ -31,12 +31,11 @@
                     // Fusszeile traegt die volle Nummer: Produktversion
                     // plus Build — das ist die Angabe, die im Supportfall
                     // zaehlt. Der Badge oben zeigt nur die Produktversion.
-                    // "Core" nur im oeffentlichen Kern (19.09.2026) — so ist
-                    // im Supportfall sofort klar, welche Ausgabe laeuft.
-                    const ed = data.edition === 'core' ? ' · Core' : '';
+                    // (Bis 03.11.2026 stand hier " · Core" fuer die Ausgabe
+                    // ohne Plus-Module; es gibt nur noch eine Ausgabe.)
                     const v = data.build
-                        ? `v${data.product || data.version} (Build ${data.build})${ed}`
-                        : `v${data.version}${ed}`;
+                        ? `v${data.product || data.version} (Build ${data.build})`
+                        : `v${data.version}`;
                     document.querySelectorAll('.mpd-version-text').forEach(el => el.textContent = v);
                 }
                 return;

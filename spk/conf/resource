@@ -40,10 +40,6 @@
             "env_value": "/data/state"
           },
           {
-            "env_var": "MPD_LICENSE_ENFORCE",
-            "env_value": "{{LICENSE_ENFORCE}}"
-          },
-          {
             "env_var": "MPD_PKG_VERSION",
             "env_value": "{{PKG_VERSION}}"
           }

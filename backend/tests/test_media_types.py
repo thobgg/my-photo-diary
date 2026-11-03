@@ -17,10 +17,7 @@ def test_alle_module_teilen_dieselbe_foto_menge():
     assert deps._PHOTO_EXTS               is media_types.PHOTO_EXTS
     assert filesystem_photos._PHOTO_EXTS  is media_types.PHOTO_EXTS
     assert library_warmer.PHOTO_EXTS      is media_types.PHOTO_EXTS
-    try:                                  # Stats ist ein Plus-Modul
-        import stats_scanner
-    except ImportError:
-        return
+    import stats_scanner
     assert stats_scanner._PHOTO_EXTS      is media_types.PHOTO_EXTS
 
 

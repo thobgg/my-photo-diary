@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Tours | My Photo Diary</title>
+    <link rel="stylesheet" href="/css/fonts.css">
+    <link rel="stylesheet" href="/css/style.css?v=9">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+               background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+
+        /* ── Header ── */
+        .tours-header {
+            background: var(--navy);
+            color: #fff;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,.3);
+            height: 52px;
+            flex-shrink: 0;
+        }
+        .trail-count { font-size: 12px; opacity: .6; }
+
+        /* ── Filter bar ── */
+        .filter-bar {
+            padding: 8px 16px;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .filter-bar input {
+            flex: 1; max-width: 200px;
+            background: var(--bg); border: 1px solid var(--border);
+            color: var(--text); padding: 5px 10px;
+            border-radius: 6px; font-size: 13px;
+        }
+        .filter-select {
+            background: var(--bg); border: 1px solid var(--border);
+            color: var(--text); padding: 5px 8px;
+            border-radius: 6px; font-size: 12px; cursor: pointer;
+        }
+        .filter-select:focus { outline: none; border-color: var(--blue-mid); }
+        .filter-btn {
+            padding: 5px 12px; border-radius: 6px;
+            background: var(--surface-alt); border: 1px solid var(--border);
+            color: var(--text-muted); font-size: 12px; cursor: pointer;
+            transition: border-color .15s, color .15s;
+        }
+        .filter-btn.active { border-color: #43c98c; color: #43c98c; }
+        .filter-btn:hover { border-color: var(--blue-mid); color: var(--text); }
+
+        /* ── Main layout ── */
+        .tours-layout {
+            display: flex;
+            height: calc(100vh - 52px - 44px);
+        }
+
+        /* ── Sidebar (list) ── */
+        .tours-sidebar {
+            width: 320px;
+            flex-shrink: 0;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .tours-list {
+            flex: 1;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+        }
+        .trail-item {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            transition: background .12s;
+        }
+        .trail-item:hover   { background: var(--surface); }
+        .trail-item.active  { background: rgba(67,201,140,.1); border-left: 3px solid #43c98c; }
+        .trail-date {
+            font-size: 13px; font-weight: 600; color: var(--text);
+        }
+        .trail-sport {
+            font-size: 11px; color: var(--text-muted); margin-top: 2px;
+        }
+        .trail-meta {
+            font-size: 11px; color: var(--text-muted); margin-top: 3px;
+            display: flex; gap: 8px; flex-wrap: wrap;
+        }
+        .trail-meta span { white-space: nowrap; }
+        .trail-meta .dist { color: #43c98c; font-weight: 600; }
+
+        /* ── Map panel ── */
+        .tours-map-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        #tours-map {
+            flex: 1;
+            width: 100%;
+            background: #1a1a2e;
+        }
+
+        /* ── Detail overlay ── */
+        .trail-detail {
+            position: absolute;
+            top: 12px; right: 12px;
+            z-index: 500;
+            background: rgba(15,15,25,.88);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,.12);
+            border-radius: 10px;
+            padding: 14px 16px;
+            min-width: 220px;
+            max-width: 280px;
+            display: none;
+        }
+        .trail-detail.visible { display: block; }
+        .trail-detail h3 { font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #fff; }
+        .detail-row { display: flex; justify-content: space-between; gap: 8px;
+                      font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+        .detail-row:last-child { border-bottom: none; }
+        .detail-label { color: rgba(255,255,255,.5); }
+        .detail-val   { color: #fff; font-weight: 600; }
+
+        /* ── Empty/loading states ── */
+        .tours-empty {
+            flex: 1; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            gap: 12px; color: var(--text-muted); font-size: 14px;
+        }
+        .tours-empty .ico { font-size: 48px; opacity: .3; }
+
+        .map-placeholder {
+            flex: 1; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            gap: 10px; color: rgba(255,255,255,.25); font-size: 14px;
+            background: #0d1117;
+        }
+        .map-placeholder .ico { font-size: 56px; opacity: .15; }
+
+        /* ── Loading spinner ── */
+        .spinner {
+            width: 22px; height: 22px;
+            border: 3px solid rgba(255,255,255,.15);
+            border-top-color: #43c98c;
+            border-radius: 50%;
+            animation: spin .7s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Mobile (≤768px): Stack-Layout ──
+           Sidebar volle Breite oben, Karte darunter. Tap auf Tour → Karte
+           lädt und User scrollt dahin. JS (selectTour) unverändert. */
+        @media (max-width: 768px) {
+            body { overflow: auto; height: auto; }
+            .tours-layout {
+                flex-direction: column;
+                height: auto;
+            }
+            .tours-sidebar {
+                width: 100%;
+                flex-shrink: 1;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+            .tours-list {
+                max-height: none;
+            }
+            .tours-map-panel {
+                min-height: 60vh;
+            }
+            .trail-detail {
+                position: static;
+                margin: 12px;
+                max-width: none;
+            }
+            .header-slogan { display: none; }
+            .filter-bar { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+            .filter-bar input { max-width: none; flex: 1 1 100%; }
+            .filter-select { flex: 1; }
+        }
+
+        .picker-album-item {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 10px; border-radius: 6px;
+            background: #111; border: 1px solid #2a2a2a;
+            cursor: pointer; transition: border-color .12s, background .12s;
+        }
+        .picker-album-item:hover { border-color: #2E75B6; background: #0d1520; }
+
+        /* ── Zustand je Tour (TOURS.md, 29.09.2026) ── */
+        .trail-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+        .tb {
+            font-size: 10px; padding: 1px 6px; border-radius: 8px;
+            border: 1px solid var(--border); color: var(--text-muted);
+            white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+        }
+        .tb.used { border-color: #43c98c; color: #43c98c; }
+        .tb.stub { border-color: #c8922a; color: #c8922a; }
+        .tb.old  { border-style: dashed; }
+        .detail-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+        .detail-btn {
+            width: 100%; padding: 7px; border: none; border-radius: 6px;
+            color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+            background: #2E75B6;
+        }
+        .detail-btn.danger { background: transparent; border: 1px solid #f05a5a; color: #f05a5a; }
+        .detail-btn:disabled { opacity: .45; cursor: default; }
+        .detail-note { font-size: 11px; color: rgba(255,255,255,.55); text-align: center; }
+        .bulk-bar {
+            padding: 8px 14px; border-bottom: 1px solid var(--border);
+            display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted);
+        }
+        .bulk-bar.visible { display: flex; }
+        .bulk-bar button {
+            margin-left: auto; padding: 5px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+            background: transparent; border: 1px solid #f05a5a; color: #f05a5a;
+        }
+        /* Umzug aus tours/ — nur Admin, nur solange es etwas zu tun gibt */
+        .migrate-bar {
+            padding: 8px 14px; border-bottom: 1px solid var(--border);
+            background: rgba(200,146,42,.08); font-size: 12px; color: var(--text);
+            display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+        }
+        .migrate-bar.visible { display: flex; }
+        .migrate-bar button {
+            padding: 5px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+            background: var(--surface-alt); border: 1px solid var(--border); color: var(--text);
+        }
+        .migrate-box {
+            background: #1a1a1a; border: 1px solid #333; border-radius: 10px; color: #ddd;
+            width: min(560px, 94vw); max-height: 86vh; display: flex; flex-direction: column;
+            padding: 18px; gap: 12px;
+        }
+        .migrate-box h3 { color: #fff; font-size: 15px; }
+        .migrate-sum { font-size: 13px; line-height: 1.7; }
+        .migrate-sum b { color: #fff; }
+        .migrate-sum .err { color: #f05a5a; }
+        .migrate-list {
+            flex: 1; overflow-y: auto; max-height: 40vh; font-size: 11px; line-height: 1.6;
+            background: #111; border: 1px solid #2a2a2a; border-radius: 6px; padding: 8px;
+            font-family: ui-monospace, monospace; white-space: pre-wrap; word-break: break-all;
+        }
+        .migrate-list:empty { display: none; }
+        .migrate-hint { font-size: 11px; color: #999; }
+        .migrate-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+        .migrate-actions button {
+            padding: 7px 14px; border-radius: 6px; font-size: 13px; cursor: pointer;
+            background: #2a2a2a; border: 1px solid #444; color: #ddd;
+        }
+        .migrate-actions button.primary { background: #2E75B6; border-color: #2E75B6; color: #fff; }
+        .migrate-actions button:disabled { opacity: .45; cursor: default; }
+    </style>
+    <script>document.documentElement.setAttribute("data-theme", localStorage.getItem("mpd-theme") || "dark")</script>
+</head>
+<body>
+
+<div class="tours-header">
+    <a href="/" class="header-brand" title="Zur Startseite">
+        <span class="header-icon" style="font-size:28px;line-height:1;display:inline-flex;align-items:center;justify-content:center;">🗺️</span>
+        <div class="header-titles">
+            <span class="header-name">MPD Tours</span>
+            <span class="header-name-short">Tours</span>
+            <span class="header-slogan">where your memories stay yours.</span>
+        </div>
+    </a>
+    <span class="trail-count" id="trail-count">Lade …</span>
+</div>
+
+<div class="filter-bar">
+    <input type="text" id="filter-input" placeholder="Suchen …" oninput="applyFilter()">
+    <select id="filter-year"  class="filter-select" onchange="applyFilter()"><option value="">Alle Jahre</option></select>
+    <select id="filter-month" class="filter-select" onchange="applyFilter()">
+        <option value="">Alle Monate</option>
+        <option value="01">Jan</option><option value="02">Feb</option><option value="03">Mär</option>
+        <option value="04">Apr</option><option value="05">Mai</option><option value="06">Jun</option>
+        <option value="07">Jul</option><option value="08">Aug</option><option value="09">Sep</option>
+        <option value="10">Okt</option><option value="11">Nov</option><option value="12">Dez</option>
+    </select>
+    <button class="filter-btn active" data-state="all"  onclick="setStateFilter('all',this)">Alle</button>
+    <button class="filter-btn"        data-state="open" onclick="setStateFilter('open',this)" title="Noch in keinem Album">Offen</button>
+    <button class="filter-btn"        data-state="used" onclick="setStateFilter('used',this)" title="In mindestens einem Album">Im Album</button>
+    <button class="filter-btn"        data-state="stub" onclick="setStateFilter('stub',this)" title="Abgebrochen, zu kurz oder unlesbar">Stummel</button>
+</div>
+
+<div class="tours-layout">
+    <div class="tours-sidebar">
+        <div class="migrate-bar" id="migrate-bar">
+            <span id="migrate-bar-text"></span>
+            <button id="migrate-open-btn" onclick="openMigrate()">Probelauf …</button>
+            <button id="migrate-undo-btn" onclick="undoMigrate()" style="display:none">Letzten Umzug rückgängig</button>
+        </div>
+        <div class="bulk-bar" id="bulk-bar">
+            <span id="bulk-text"></span>
+            <button id="bulk-btn" onclick="recycleAllStubs()">Alle in den Papierkorb</button>
+        </div>
+        <div class="tours-list" id="tours-list">
+            <div class="tours-empty"><div class="spinner"></div><div>Lade Tracks …</div></div>
+        </div>
+    </div>
+
+    <div class="tours-map-panel">
+        <div id="map-placeholder" class="map-placeholder">
+            <div class="ico">🗺️</div>
+            <div>Track auswählen</div>
+        </div>
+        <div id="tours-map" style="display:none"></div>
+        <div class="trail-detail" id="trail-detail"></div>
+    </div>
+</div>
+
+<!-- Album Picker Modal -->
+<div id="album-picker-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);
+     z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#1a1a1a;border:1px solid #333;border-radius:10px;
+                width:min(480px,92vw);max-height:80vh;display:flex;flex-direction:column;padding:18px;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+            <h3 style="color:#fff;font-size:15px">📁 In welches Album?</h3>
+            <button onclick="closeAlbumPicker()" style="background:none;border:none;color:#888;font-size:18px;cursor:pointer;">✕</button>
+        </div>
+        <input id="picker-search" type="text" placeholder="Album suchen …"
+            style="background:#111;border:1px solid #333;color:#ddd;padding:7px 10px;border-radius:6px;font-size:13px;"
+            oninput="renderPickerList(this.value.toLowerCase())">
+        <div id="picker-list" style="flex:1;overflow-y:auto;overscroll-behavior:contain;max-height:50vh;display:flex;flex-direction:column;gap:4px;"></div>
+        <div id="picker-status" style="font-size:12px;min-height:1.2em;text-align:center;"></div>
+            </div>
+</div>
+
+<!-- Umzug aus tours/ -->
+<div id="migrate-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);
+     z-index:1000;align-items:center;justify-content:center;">
+    <div class="migrate-box">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+            <h3>Touren umziehen: tours/ → Jahresordner</h3>
+            <button onclick="closeMigrate()" style="background:none;border:none;color:#888;font-size:18px;cursor:pointer;">✕</button>
+        </div>
+        <div class="migrate-sum" id="migrate-sum">Probelauf läuft …</div>
+        <div class="migrate-hint">Die Liste darunter enthält Datei- und Albumnamen. Zum Weitergeben reicht die Zusammenfassung.</div>
+        <div class="migrate-list" id="migrate-list"></div>
+        <div class="migrate-actions">
+            <button onclick="closeMigrate()">Schließen</button>
+            <button class="primary" id="migrate-run-btn" onclick="runMigrate()" disabled>Umziehen</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const API = window.location.origin;
+let allTours = [];
+let stateFilter = 'all';
+let activeKey = null;          // "<folder>/<filename>" — Dateinamen sind nicht mehr eindeutig
+let map = null;
+let currentLayer = null;
+let canCurate = false;         // Einfuegen, Loeschen, Umzug: nur wer den Familienbestand kuratiert
+
+const STUB_TEXT = { unlesbar: 'unlesbar', punkte: 'kaum Punkte', strecke: 'unter 0,5 km', dauer: 'unter 5 Min.' };
+
+function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const keyOf = t => `${t.folder}/${t.filename}`;
+const findTour = key => allTours.find(t => keyOf(t) === key);
+const tourUrl = t => `${API}/api/tours/file/${encodeURIComponent(t.folder)}/${encodeURIComponent(t.filename)}`;
+const albumLabel = u => u.title || u.album;
+
+/* ── Load tours ── */
+async function loadTours() {
+    try {
+        const [res, who] = await Promise.all([
+            fetch(`${API}/api/tours`),
+            fetch(`${API}/api/whoami`).then(r => r.ok ? r.json() : null).catch(() => null),
+        ]);
+        if (res.status === 403) { window.location.href = '/'; return; }
+        const data = await res.json();
+        allTours  = data.tours || [];
+        canCurate = !!(who && who.rights && (who.rights.shared || []).includes('curate'));
+        document.getElementById('trail-count').textContent =
+            `${allTours.length} Track${allTours.length !== 1 ? 's' : ''}`;
+        populateYearSelect();
+        renderList();
+        updateMigrateBar();
+        if (activeKey && findTour(activeKey)) showDetail(findTour(activeKey));
+    } catch(e) {
+        document.getElementById('tours-list').innerHTML =
+            `<div class="tours-empty"><div class="ico">⚠️</div><div>${esc(e.message)}</div></div>`;
+    }
+}
+
+/* ── Filter ── */
+function populateYearSelect() {
+    const sel = document.getElementById('filter-year');
+    const keep = sel.value;
+    sel.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+    const years = [...new Set(allTours.map(t => (t.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+    years.forEach(y => {
+        const opt = document.createElement('option');
+        opt.value = y; opt.textContent = y;
+        sel.appendChild(opt);
+    });
+    sel.value = keep;
+}
+
+function setStateFilter(state, btn) {
+    stateFilter = state;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderList();
+}
+
+function applyFilter() { renderList(); }
+
+function getFiltered() {
+    const q     = document.getElementById('filter-input').value.toLowerCase();
+    const year  = document.getElementById('filter-year').value;
+    const month = document.getElementById('filter-month').value;
+    return allTours.filter(t => {
+        const used = t.used_in.length > 0;
+        const matchState = stateFilter === 'all'
+            || (stateFilter === 'open' && !used)
+            || (stateFilter === 'used' && used)
+            || (stateFilter === 'stub' && t.stub);
+        const hay = [t.date, t.title, t.label, t.folder, t.filename,
+                     ...t.used_in.map(albumLabel)].join(' ').toLowerCase();
+        const matchText  = !q || hay.includes(q);
+        const matchYear  = !year  || (t.date || '').startsWith(year);
+        const matchMonth = !month || (t.date || '').slice(5, 7) === month;
+        return matchState && matchText && matchYear && matchMonth;
+    });
+}
+
+function badges(t) {
+    const out = [];
+    if (t.used_in.length) {
+        t.used_in.forEach(u => out.push(`<span class="tb used" title="${esc(u.album)}">in: ${esc(albumLabel(u))}</span>`));
+    } else {
+        out.push('<span class="tb">offen</span>');
+    }
+    if (t.stub) out.push(`<span class="tb stub">Stummel · ${esc(STUB_TEXT[t.stub] || t.stub)}</span>`);
+    if (t.kind === 'tours') out.push('<span class="tb old" title="Noch im alten Ordner tours/">tours/</span>');
+    return out.join('');
+}
+
+/* ── Render list ── */
+function renderList() {
+    const list     = document.getElementById('tours-list');
+    const filtered = getFiltered();
+    updateBulkBar(filtered);
+
+    if (!filtered.length) {
+        list.innerHTML = '<div class="tours-empty"><div class="ico">🔍</div><div>Keine Tracks gefunden</div></div>';
+        return;
+    }
+
+    list.innerHTML = filtered.map(t => `
+        <div class="trail-item${keyOf(t) === activeKey ? ' active' : ''}" data-key="${esc(keyOf(t))}">
+            <div class="trail-date">${esc(formatDate(t.date) || t.filename)}</div>
+            ${t.title || t.label ? `<div class="trail-sport">${esc(t.title || t.label)}</div>` : ''}
+            <div class="trail-meta">
+                ${t.dist     ? `<span class="dist">📍 ${esc(t.dist)} km</span>` : ''}
+                ${t.duration ? `<span>⏱ ${esc(t.duration)}</span>` : ''}
+                ${t.hr_avg   ? `<span>♥ Ø${esc(t.hr_avg)}</span>` : ''}
+                <span style="opacity:.4">${t.size_kb} KB</span>
+            </div>
+            <div class="trail-badges">${badges(t)}</div>
+        </div>
+    `).join('');
+}
+
+document.getElementById('tours-list').addEventListener('click', e => {
+    const item = e.target.closest('.trail-item');
+    if (item) selectTour(item.dataset.key);
+});
+
+/* ── Select trail ── */
+async function selectTour(key) {
+    const t = findTour(key);
+    if (!t) return;
+    activeKey = key;
+    renderList();
+
+    // Map init
+    const placeholder = document.getElementById('map-placeholder');
+    const mapEl       = document.getElementById('tours-map');
+    placeholder.style.display = 'none';
+    mapEl.style.display = 'block';
+
+    if (!map) {
+        map = L.map('tours-map', { zoomControl: true });
+        L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
+            attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · Kacheln: FOSSGIS e.V.',
+            maxZoom: 19,
+        }).addTo(map);
+    }
+
+    // Clear previous
+    if (currentLayer) { map.removeLayer(currentLayer); currentLayer = null; }
+    showDetail(t);
+
+    // Load GPX
+    try {
+        const res  = await fetch(tourUrl(t));
+        const text = await res.text();
+        const pts  = parseGpx(text);
+        if (activeKey !== key || !pts.length) return;
+
+        // White casing underneath + magenta track on top → legible on any basemap.
+        const casing = L.polyline(pts, { color: '#ffffff', weight: 6,   opacity: .9, lineCap: 'round', lineJoin: 'round' });
+        const track  = L.polyline(pts, { color: '#E6007E', weight: 3.5, opacity: 1,  lineCap: 'round', lineJoin: 'round' });
+
+        // Markers
+        const dot = (color) => L.divIcon({
+            html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.6)"></div>`,
+            className: '', iconAnchor: [6,6]
+        });
+        const start = L.marker(pts[0],              { icon: dot('#43c98c') }).bindPopup('Start');
+        const end   = L.marker(pts[pts.length - 1], { icon: dot('#f05a5a') }).bindPopup('Ende');
+        currentLayer = L.featureGroup([casing, track, start, end]).addTo(map);
+        map.fitBounds(L.featureGroup([casing]).getBounds(), { padding: [40, 40] });
+
+        setTimeout(() => {
+            map.invalidateSize();
+            // Auf Mobile: zur Karte scrollen, sonst bleibt User in der Liste
+            // und sieht nicht, dass was passiert ist.
+            if (window.matchMedia('(max-width: 768px)').matches) {
+                document.querySelector('.tours-map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }, 100);
+    } catch(e) {
+        console.error('GPX load error:', e);
+    }
+}
+
+/* ── Parse GPX ── */
+function parseGpx(xml) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const pts = [];
+    // Namespace-unabhaengig: Komoot schreibt <gpx:trkpt>. Routen (rtept) mit.
+    for (const tag of ['trkpt', 'rtept']) {
+        for (const pt of doc.getElementsByTagNameNS('*', tag)) {
+            const lat = parseFloat(pt.getAttribute('lat'));
+            const lon = parseFloat(pt.getAttribute('lon'));
+            if (!isNaN(lat) && !isNaN(lon)) pts.push([lat, lon]);
+        }
+        if (pts.length) break;
+    }
+    return pts;
+}
+
+/* ── Detail card ── */
+function showDetail(t) {
+    const el = document.getElementById('trail-detail');
+    let rows = '';
+    if (t.dist)     rows += row('Distanz',  esc(t.dist) + ' km');
+    if (t.duration) rows += row('Dauer',    esc(t.duration));
+    if (t.hr_avg)   rows += row('Ø Puls',   esc(t.hr_avg) + ' bpm');
+    if (t.hr_max)   rows += row('Max Puls', esc(t.hr_max) + ' bpm');
+    rows += row('Punkte', String(t.points));
+    if (t.stub)     rows += row('Stummel', esc(STUB_TEXT[t.stub] || t.stub));
+    rows += row('Liegt in', esc(t.folder));
+    rows += row('Im Album', t.used_in.length ? t.used_in.map(u => esc(albumLabel(u))).join('<br>') : '—');
+    rows += row('Datei', `<span style="font-size:10px;opacity:.6">${esc(t.filename)}</span>`);
+
+    let actions = '';
+    if (canCurate) {
+        actions = `
+            <div class="detail-actions">
+                <button class="detail-btn" onclick="openAlbumPicker()">📁 In Album einfügen …</button>
+                <button class="detail-btn danger" onclick="recycleTour(activeKey)"
+                    ${t.used_in.length ? 'disabled title="Wird in einem Album verwendet"' : ''}>🗑 In den Papierkorb</button>
+                ${t.used_in.length ? '<div class="detail-note">Löschen erst, wenn kein Album sie mehr benutzt.</div>' : ''}
+                <div id="copy-status" class="detail-note" style="color:#43c98c;min-height:1em;"></div>
+            </div>`;
+    }
+    const head = [formatDate(t.date) || t.filename, t.title || t.label].filter(Boolean).map(esc).join(' · ');
+    el.innerHTML = `<h3>${head}</h3>${rows}${actions}`;
+    el.classList.add('visible');
+}
+
+/* ── Loeschen ── */
+async function recycleTour(key, { quiet = false } = {}) {
+    const t = findTour(key);
+    if (!t || t.used_in.length) return false;
+    if (!quiet) {
+        const ok = await window.mpdConfirm({
+            title: 'Tour in den Papierkorb?',
+            subtitle: [formatDate(t.date), t.title || t.label].filter(Boolean).join(' · '),
+            body: `${t.dist ? t.dist + ' km' : 'ohne Strecke'}${t.duration ? ', ' + t.duration : ''}`
+                  + (t.stub ? ` — Stummel (${STUB_TEXT[t.stub] || t.stub})` : ''),
+            hint: 'Aus dem Papierkorb der NAS lässt sie sich zurückholen.',
+            hintType: 'info', icon: '🗑', confirmLabel: 'In den Papierkorb', destructive: true,
+        });
+        if (!ok) return false;
+    }
+    const res = await fetch(tourUrl(t), { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        if (!quiet) window.mpdToast?.(`Nicht gelöscht: ${data.detail || res.status}`);
+        return false;
+    }
+    if (!quiet) {
+        window.mpdToast?.(data.recycled ? 'Im Papierkorb' : 'Gelöscht (kein Papierkorb gefunden)');
+        if (activeKey === key) clearSelection();
+        await loadTours();
+    }
+    return true;
+}
+
+function clearSelection() {
+    activeKey = null;
+    if (currentLayer) { map.removeLayer(currentLayer); currentLayer = null; }
+    document.getElementById('trail-detail').classList.remove('visible');
+}
+
+function updateBulkBar(filtered) {
+    const bar = document.getElementById('bulk-bar');
+    const stubs = filtered.filter(t => t.stub && !t.used_in.length);
+    if (!canCurate || stateFilter !== 'stub' || !stubs.length) { bar.classList.remove('visible'); return; }
+    document.getElementById('bulk-text').textContent =
+        `${stubs.length} Stummel in keinem Album`;
+    bar.classList.add('visible');
+}
+
+async function recycleAllStubs() {
+    const stubs = getFiltered().filter(t => t.stub && !t.used_in.length);
+    if (!stubs.length) return;
+    const ok = await window.mpdConfirm({
+        title: `${stubs.length} Stummel in den Papierkorb?`,
+        body: 'Alle Stummel, die gerade in der Liste stehen und in keinem Album verwendet werden.',
+        hint: 'Aus dem Papierkorb der NAS lassen sie sich zurückholen.',
+        hintType: 'info', icon: '🗑', confirmLabel: 'In den Papierkorb', destructive: true,
+    });
+    if (!ok) return;
+    const btn = document.getElementById('bulk-btn');
+    btn.disabled = true;
+    let done = 0;
+    for (const t of stubs) {
+        if (await recycleTour(keyOf(t), { quiet: true })) done++;
+        document.getElementById('bulk-text').textContent = `${done} / ${stubs.length} …`;
+    }
+    btn.disabled = false;
+    window.mpdToast?.(`${done} von ${stubs.length} im Papierkorb`);
+    clearSelection();
+    await loadTours();
+}
+
+/* ── Album Picker ── */
+let allAlbums = [];
+
+async function openAlbumPicker() {
+    document.getElementById('picker-search').value = '';
+    document.getElementById('picker-status').textContent = '';
+    document.getElementById('album-picker-modal').style.display = 'flex';
+
+    if (!allAlbums.length) {
+        document.getElementById('picker-list').innerHTML =
+            '<div style="color:#888;font-size:13px;padding:8px">Lade Alben …</div>';
+        const res  = await fetch(`${API}/api/albums`);
+        const data = await res.json();
+        // Nur der Familienbestand: dort liegen die Touren, und nur dort
+        // wird verschoben statt kopiert (TOURS.md §2).
+        allAlbums  = (data.albums || []).filter(a => a.space === 'shared')
+            .sort((a,b) => b.year - a.year || a.title.localeCompare(b.title,'de'));
+    }
+    renderPickerList('');
+}
+
+function renderPickerList(q) {
+    const list = document.getElementById('picker-list');
+    const t = findTour(activeKey);
+    const usedNames = new Set((t ? t.used_in : []).map(u => u.album));
+    const filtered = allAlbums.filter(a =>
+        !q || a.title.toLowerCase().includes(q) || String(a.year).includes(q)
+    );
+    if (!filtered.length) {
+        list.innerHTML = '<div style="color:#666;font-size:13px;padding:8px">Keine Alben gefunden</div>';
+        return;
+    }
+    list.innerHTML = filtered.map(a => `
+        <div class="picker-album-item" data-album="${esc(a.name)}"
+             ${usedNames.has(a.name) ? 'style="opacity:.45;cursor:default" title="Tour ist schon in diesem Album"' : ''}>
+            <span style="font-size:11px;color:#888">${esc(a.year)}</span>
+            <span style="font-size:13px;color:#ddd;flex:1">${esc(a.title)}</span>
+            ${usedNames.has(a.name) ? '<span style="font-size:10px;color:#43c98c">schon drin</span>' : ''}
+        </div>
+    `).join('');
+}
+
+document.getElementById('picker-list').addEventListener('click', e => {
+    const item = e.target.closest('.picker-album-item');
+    if (!item) return;
+    const t = findTour(activeKey);
+    if (t && t.used_in.some(u => u.album === item.dataset.album)) return;
+    selectAlbum(item.dataset.album);
+});
+
+async function selectAlbum(albumName) {
+    const t = findTour(activeKey);
+    if (!t) return;
+    const status = document.getElementById('picker-status');
+    status.style.color = '#c8922a';
+    status.textContent = 'Füge ein …';
+
+    try {
+        const res = await fetch(`${API}/api/tours/place`, {
+            method : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body   : JSON.stringify({ folder: t.folder, filename: t.filename,
+                                      album: albumName, space: 'shared', append: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || res.status);
+        status.style.color = '#43c98c';
+        status.textContent = `✓ Am Ende von „${albumName}" eingefügt`;
+        // Nach dem Verschieben liegt die Tour im Albumordner — Auswahl mitziehen
+        if (data.action === 'moved' || data.action === 'duplicate') activeKey = `${albumName}/${data.file}`;
+        setTimeout(closeAlbumPicker, 1200);
+        await loadTours();
+    } catch(e) {
+        status.style.color = '#f05a5a';
+        status.textContent = `Fehler: ${e.message}`;
+    }
+}
+
+function closeAlbumPicker() {
+    document.getElementById('album-picker-modal').style.display = 'none';
+}
+
+/* ── Umzug aus tours/ (TOURS.md §5) ── */
+let migrateLogs = [];
+
+async function updateMigrateBar() {
+    const bar = document.getElementById('migrate-bar');
+    if (!canCurate) { bar.classList.remove('visible'); return; }
+    const old = allTours.filter(t => t.kind === 'tours').length;
+    let undoDays = 14;
+    try {
+        const r = await fetch(`${API}/api/tours/migrate/logs`);
+        const d = r.ok ? await r.json() : {};
+        migrateLogs = d.logs || [];
+        undoDays = d.undo_days || undoDays;
+    } catch (_) { migrateLogs = []; }
+    // Die Leiste verschwindet von selbst, wenn der Server den Umzug nicht
+    // mehr anbietet (undo_days nach dem Umzug) — Zeit steht im Protokollnamen.
+    let bis = '';
+    const m = /(\d{4})(\d{2})(\d{2})-/.exec(migrateLogs[0] || '');
+    if (m) {
+        const d = new Date(+m[1], +m[2] - 1, +m[3] + undoDays);
+        bis = ` Rückgängig bis ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}.`;
+    }
+    document.getElementById('migrate-open-btn').style.display = old ? '' : 'none';
+    document.getElementById('migrate-undo-btn').style.display = migrateLogs.length ? '' : 'none';
+    document.getElementById('migrate-bar-text').textContent = old
+        ? `${old} Touren liegen noch im alten Ordner tours/.`
+        : 'Umzug aus tours/ erledigt.' + bis;
+    bar.classList.toggle('visible', !!(old || migrateLogs.length));
+}
+
+async function openMigrate() {
+    const modal = document.getElementById('migrate-modal');
+    const sum = document.getElementById('migrate-sum');
+    const list = document.getElementById('migrate-list');
+    const btn = document.getElementById('migrate-run-btn');
+    sum.textContent = 'Probelauf läuft …';
+    list.textContent = '';
+    btn.disabled = true;
+    modal.style.display = 'flex';
+    try {
+        const res = await fetch(`${API}/api/tours/migrate`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || res.status);
+        const s = data.summary, p = data.plan;
+        if (!s.needed) { sum.textContent = 'Kein Ordner tours/ — nichts zu tun.'; return; }
+        sum.innerHTML = `
+            Verschieben in Jahresordner: <b>${s.move}</b>${s.years.length ? ` (${esc(s.years[0])}–${esc(s.years[1])}, ${s.year_folders} Ordner)` : ''}<br>
+            davon umbenannt (_1 …): <b>${s.renamed}</b><br>
+            Dubletten → Papierkorb: <b>${s.duplicates}</b><br>
+            Bleiben liegen: <b>${s.stay}</b><br>
+            Stummel (nur gezählt): <b>${s.stubs}</b><br>
+            Datum im Namen ≠ erster Trackpunkt: <b>${s.date_mismatch}</b><br>
+            <span class="${s.errors.length ? 'err' : ''}">Fehler: <b>${s.errors.length}</b></span>
+            ${s.errors.map(e => `<div class="err">! ${esc(e)}</div>`).join('')}`;
+        const lines = [];
+        p.steps.filter(x => x.op === 'move').forEach(x => lines.push(`verschieben  ${x.file}  →  ${x.to}`));
+        p.steps.filter(x => x.op === 'recycle').forEach(x => lines.push(`Papierkorb   ${x.file}  (gleich wie ${x.of})`));
+        p.stay.forEach(x => lines.push(`bleibt       ${x.file}  (${x.why}${x.albums ? ': ' + x.albums.join(', ') : ''})`));
+        p.stubs.forEach(x => lines.push(`Stummel      ${x.file}  (${STUB_TEXT[x.why] || x.why})`));
+        p.date_mismatch.forEach(x => lines.push(`Datum?       ${x.file}  (erster Trackpunkt ${x.trackpunkt})`));
+        list.textContent = lines.join('\n');
+        btn.disabled = !(s.move || s.duplicates);
+    } catch (e) {
+        sum.innerHTML = `<span class="err">Probelauf fehlgeschlagen: ${esc(e.message)}</span>`;
+    }
+}
+
+function closeMigrate() {
+    document.getElementById('migrate-modal').style.display = 'none';
+}
+
+async function runMigrate() {
+    const ok = await window.mpdConfirm({
+        title: 'Touren jetzt umziehen?',
+        body: 'Die Touren aus tours/ werden in die Jahresordner verschoben, Dubletten in den Papierkorb gelegt. Gelöscht wird nichts.',
+        hint: 'Jeder Schritt wird protokolliert — „Letzten Umzug rückgängig" dreht alles zurück.',
+        hintType: 'info', icon: '📦', confirmLabel: 'Umziehen',
+    });
+    if (!ok) return;
+    const btn = document.getElementById('migrate-run-btn');
+    const sum = document.getElementById('migrate-sum');
+    btn.disabled = true;
+    sum.textContent = 'Umzug läuft …';
+    try {
+        const res = await fetch(`${API}/api/tours/migrate/run`, { method: 'POST' });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || res.status);
+        sum.innerHTML = `✓ Verschoben: <b>${d.moved}</b>, Papierkorb: <b>${d.recycled}</b>, übersprungen: <b>${d.skipped}</b><br>`
+            + (d.tours_removed ? 'Der Ordner tours/ ist leer und entfernt.' : 'Im Ordner tours/ bleibt etwas liegen (siehe Probelauf).')
+            + (d.recycle ? '' : '<div class="err">Kein Papierkorb gefunden — Dubletten liegen noch in tours/.</div>')
+            + (d.problems || []).map(p => `<div class="err">! ${esc(p)}</div>`).join('');
+        document.getElementById('migrate-list').textContent = '';
+        await loadTours();
+    } catch (e) {
+        sum.innerHTML = `<span class="err">Umzug fehlgeschlagen: ${esc(e.message)}</span>`;
+    }
+}
+
+async function undoMigrate() {
+    const log = migrateLogs[0];
+    if (!log) return;
+    const ok = await window.mpdConfirm({
+        title: 'Letzten Umzug rückgängig machen?',
+        body: 'Alle Touren dieses Umzugs gehen zurück nach tours/, auch die Dubletten aus dem Papierkorb.',
+        hint: 'Touren, die inzwischen in ein Album eingefügt wurden, bleiben dort — sie werden gemeldet.',
+        hintType: 'warn', icon: '↩', confirmLabel: 'Rückgängig', destructive: true,
+    });
+    if (!ok) return;
+    try {
+        const res = await fetch(`${API}/api/tours/migrate/undo`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ log }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || res.status);
+        window.mpdToast?.(`${d.back} zurück nach tours/` + (d.problems.length ? `, ${d.problems.length} nicht möglich` : ''));
+        clearSelection();
+        await loadTours();
+    } catch (e) {
+        window.mpdToast?.(`Rückgängig fehlgeschlagen: ${e.message}`);
+    }
+}
+
+function row(label, val) {
+    return `<div class="detail-row"><span class="detail-label">${label}</span><span class="detail-val">${val}</span></div>`;
+}
+
+/* ── Helpers ── */
+function formatDate(ds) {
+    if (!ds || ds.length < 10) return ds;
+    const d = new Date(ds + 'T12:00:00');
+    return d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+loadTours();
+</script>
+<script src="/js/mpd-dialog.js?v=3"></script>
+<script src="/js/theme.js?v=3"></script>
+</body>
+</html>

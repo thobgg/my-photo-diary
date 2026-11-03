@@ -95,17 +95,6 @@ USERS_JSON_PATH = Path(_cfg.get("MPD_USERS_JSON", "/data/users.json"))
 # Session DB (M3: restart-robust via SQLite)
 SESSION_DB_PATH = Path(_cfg.get("MPD_SESSION_DB", "/data/mpd.sqlite"))
 
-# Modul-Lizenz (Basis frei, Module kosten — additiv 09/2026, core/license.py).
-# ENFORCE Default 0: Bestandsinstallationen verhalten sich unveraendert;
-# das SPK setzt spaeter 1. Die Lizenzdatei liegt neben users.json.
-LICENSE_FILE_PATH = Path(_cfg.get("MPD_LICENSE_FILE", "/data/mpd-license.json"))
-LICENSE_ENFORCE   = _cfg.get("MPD_LICENSE_ENFORCE", "0") == "1"
-# Karenz nach dem Ablaufdatum (24.09.2026). Eine Verlaengerung, die einen
-# Tag zu spaet kommt, darf nicht ueber Nacht Module abschalten — und bei
-# Trails haengt daran der Standort-Ingest des Handys. 0 schaltet die
-# Karenz ab.
-LICENSE_GRACE_DAYS = max(0, int(_cfg.get("MPD_LICENSE_GRACE_DAYS", "30")))
-
 # Fremd-Einlieferung in die Notify-Queue (NAS-Waechter statt ntfy, 09/2026):
 # statischer Token fuer POST /api/notify/publish. Leer = Endpunkt aus.
 NOTIFY_PUBLISH_TOKEN = _cfg.get("MPD_NOTIFY_PUBLISH_TOKEN", "")

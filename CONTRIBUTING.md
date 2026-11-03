@@ -1,4 +1,4 @@
-# Contributing to My Photo Diary Core
+# Contributing to My Photo Diary
 
 Thank you for taking the time. MPD is maintained by one person, so a clear
 report helps more than a long one.
@@ -21,18 +21,12 @@ they contain private data and credentials.
 Do not open a public issue. Write to thomas@bgg-mail.de instead; you will get an
 answer.
 
-## Code contributions are paused
+## Code contributions
 
-MPD is open core: this repository is AGPL-3.0, the Plus modules are not. To
-accept outside code, the project first needs a contributor license agreement —
-and that text does not exist yet. **Until it does, pull requests cannot be
-merged.** Please open an issue instead; a good bug report or a well-argued
-idea helps more than a patch that has to wait.
-
-If you want to contribute code, say so in an issue. When enough people ask,
-the agreement will be written and this section will change.
-
-## If pull requests open again
+The whole project is AGPL-3.0; contributions are accepted under the same
+license, no separate agreement needed. MPD is maintained by one person in
+spare time, so small, well-described changes get merged, large surprises do
+not.
 
 1. Open an issue first for anything larger than a small fix, so we can agree on
    the direction before you invest time.

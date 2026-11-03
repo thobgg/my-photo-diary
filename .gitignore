@@ -1,13 +1,22 @@
-# Laufzeit
 *.log
 *.log.*
+backend/mpd_search_index.json
 *.pid
 __pycache__/
 *.pyc
-backend/mpd_search_index.json
-
-# Konfiguration und Daten — gehören nie ins Repo
 mpd.env
 mpd.env.local
+pdx.env
+@eaDir/
+.claude/
+backups/
+exif_fix_report.txt
+backend/version.txt
+
+# Betriebsdaten der lokalen Werkbank (Konten, mpd.sqlite, Thumb-Cache)
+.mpd-local/
+
+# Ordner einer Compose-Installation nach docker-compose.yml — nie ins Repo
 data/
 photos/
+homes/

@@ -8,28 +8,16 @@ Foto-Ordner, in einem Unterordner mit fuehrendem Punkt.
 
 from pathlib import Path
 
-import pytest
 
 import config
 from core import keep
 from tests.conftest import ADMIN, VIEWER
 
-# Trails ist ein Plus-Modul (19.09.2026: der oeffentliche Kern kommt ohne).
-# Tests, die den Standortverlauf pruefen, laufen dann nicht; alles andere —
-# Geheimnisse, Start-Lauf, Aufraeum-Bericht — gilt im Kern genauso.
-try:
-    from core import trails_store
-except ImportError:
-    trails_store = None
-needs_trails = pytest.mark.skipif(trails_store is None,
-                                  reason="Trails-Modul nicht mitgeliefert")
+from core import trails_store
 
 
 def _punkte(user, n=5, t0=1_780_000_000):
-    """Ein paar echte Rohpunkte, damit ein Store entsteht. Ohne
-    Trails-Modul ein No-op."""
-    if trails_store is None:
-        return None
+    """Ein paar echte Rohpunkte, damit ein Store entsteht."""
     rows = [{"tst": t0 + i * 60, "lat": 20.0 + i * 0.001, "lon": 30.0,
              "acc": 8, "source": "owntracks", "device": "phone"}
             for i in range(n)]
@@ -37,11 +25,9 @@ def _punkte(user, n=5, t0=1_780_000_000):
 
 
 def _monatsdateien(user):
-    if trails_store is not None:
-        trails_store.export_months(user)
+    trails_store.export_months(user)
 
 
-@needs_trails
 def test_rettet_standortverlauf_in_den_eigenen_ordner(users_file):
     """Die Datenbank landet im persoenlichen Ordner der Person — nicht im
     Familienbestand, denn Standortdaten sind keine Familiendaten."""
@@ -66,7 +52,6 @@ def test_traegt_den_fuehrenden_punkt(users_file):
     assert config.KEEP_DIR_NAME.startswith(".")
 
 
-@needs_trails
 def test_monatsdateien_kommen_mit(users_file):
     """Zweite Ebene: reiner Text, lesbar auch ohne MPD."""
     from core.userdb import lookup
@@ -96,7 +81,6 @@ def test_geheimnisse_nur_beim_admin_und_nur_fuer_ihn(users_file):
         "Geheimnisse im Familienbestand gelandet"
 
 
-@needs_trails
 def test_zweiter_lauf_schreibt_monatsdateien_nicht_neu(users_file):
     """Taeglich laufen heisst nicht taeglich alles neu schreiben — sonst
     stuende jede Nacht 333 MB Schreiblast im Fotobaum."""
@@ -114,7 +98,6 @@ def test_zweiter_lauf_schreibt_monatsdateien_nicht_neu(users_file):
     assert nachher == vorher, "Monatsdateien wurden unnoetig neu geschrieben"
 
 
-@needs_trails
 def test_nur_ein_stand_je_person(users_file):
     """Ein Sicherungspunkt kostet die volle Groesse des Stores — Vorgabe 1,
     sonst waechst der Fotobaum mit jeder Nacht."""
@@ -131,7 +114,6 @@ def test_abschaltbar(users_file, monkeypatch):
     assert keep.run_keep() == {"abgeschaltet": True}
 
 
-@needs_trails
 def test_warnt_laut_wenn_kein_persoenlicher_ordner(users_file, caplog, tmp_path):
     """Wer Standortdaten hat, aber keinen Foto-Ordner im Home, bekommt
     heute nichts — das darf nicht stillschweigend passieren. Ausweichen
@@ -147,7 +129,6 @@ def test_warnt_laut_wenn_kein_persoenlicher_ordner(users_file, caplog, tmp_path)
     assert VIEWER[0] in caplog.text
 
 
-@needs_trails
 def test_sicherungspunkt_nur_woechentlich(users_file):
     """Ein Stand kostet rund 400 MB schreiben und nochmal so viel kopieren.
     Der von gestern unterscheidet sich kaum — also nicht jede Nacht."""
@@ -163,7 +144,6 @@ def test_sicherungspunkt_nur_woechentlich(users_file):
         "zweiter Lauf hat einen neuen Stand gezogen"
 
 
-@needs_trails
 def test_sicherungspunkt_wird_erneuert_wenn_alt(users_file, monkeypatch):
     """Nach Ablauf der Frist entsteht wieder einer — sonst veraltet die
     Rettungskopie stillschweigend."""
@@ -179,7 +159,6 @@ def test_sicherungspunkt_wird_erneuert_wenn_alt(users_file, monkeypatch):
         len(list(ziel.glob("*.sqlite"))) == config.KEEP_SNAPSHOTS
 
 
-@needs_trails
 def test_monatsdateien_wandern_trotzdem_taeglich(users_file):
     """Die Monatsdateien tragen den Zuwachs — sie duerfen nicht mit dem
     Sicherungspunkt zusammen ausgesetzt werden."""

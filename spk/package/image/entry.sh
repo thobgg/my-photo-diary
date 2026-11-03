@@ -65,7 +65,6 @@ if [ -n "${MPD_PHOTO_SUBDIR:-}" ]; then export MPD_PHOTO_SHARED="${MPD_PHOTO_SHA
   echo "MPD_NOTIFY_DB=/data/mpd-notify.sqlite"
   echo "MPD_TRAILS_DIR=/data/trails"
   echo "MPD_IMPORT_DIR=/data/import"
-  echo "MPD_LICENSE_FILE=/data/mpd-license.json"
   if [ -f "$DATA/mpd.env.local" ]; then
     echo "# ── Überschreibungen aus /data/mpd.env.local ──"
     grep -E '^[A-Z_]+=' "$DATA/mpd.env.local"

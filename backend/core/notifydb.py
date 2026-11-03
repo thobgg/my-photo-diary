@@ -269,18 +269,41 @@ def drain_journal() -> List[dict]:
 
 
 def pull(*, user: str, since: int, limit: int = 100) -> List[Notification]:
-    """Ereignisse für den User (eigene + Broadcast '*') mit id > since."""
+    """Ereignisse für den User (eigene + Broadcast '*') mit id > since,
+    aufsteigend nach id.
+
+    since <= 0 heisst „alles": dann die NEUESTEN `limit` (13.10.2026).
+    Vorher die aeltesten — die Android-App fragt im Hintergrund immer ab 0
+    und bekam bei mehr als 100 Meldungen in der Aufbewahrung (hier: 132,
+    davon 97 Kies-Hinweise) nur noch alte zu sehen. Die heutige
+    Memories-Meldung lag ausserhalb, und die App verwirft Memories von
+    Vortagen: die Morgenmeldung kam schlicht nie an. Wer mit einem Cursor
+    abfragt (since > 0), blaettert weiter von alt nach neu.
+    """
     conn = _ensure_conn()
     with _lock:
-        rows = conn.execute(
-            """
-            SELECT * FROM notifications
-             WHERE id > ? AND recipient IN ('*', ?)
-             ORDER BY id
-             LIMIT ?
-            """,
-            (since, user, limit),
-        ).fetchall()
+        if since <= 0:
+            rows = conn.execute(
+                """
+                SELECT * FROM (
+                    SELECT * FROM notifications
+                     WHERE recipient IN ('*', ?)
+                     ORDER BY id DESC
+                     LIMIT ?
+                ) ORDER BY id
+                """,
+                (user, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM notifications
+                 WHERE id > ? AND recipient IN ('*', ?)
+                 ORDER BY id
+                 LIMIT ?
+                """,
+                (since, user, limit),
+            ).fetchall()
     return [_notif(r) for r in rows]
 
 

@@ -1,5 +1,5 @@
 """ETag-Validator auf /api/thumbnail und /api/photo/…/download
-(additiv 09/2026, offener Punkt aus CLAUDE.md): 200 mit ETag +
+(additiv 09/2026, offener Punkt aus NOTIZEN.md): 200 mit ETag +
 Cache-Control no-cache, 304 bei If-None-Match, neuer ETag nach
 mtime-Änderung, Zusammenspiel mit Range."""
 import os

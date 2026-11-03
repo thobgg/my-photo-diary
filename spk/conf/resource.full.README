@@ -1,0 +1,18 @@
+resource.full — Deklaration MIT DSM-Portal (webservice-Worker), bewusst NICHT in Gebrauch.
+
+Befund 11.09.2026, belegt auf zwei Systemen:
+  * DS225+ (Web Station installiert): Der Worker wird beim Installieren abgelehnt, solange das
+    Firewall-.sc denselben Port meldet; ohne ihn wird er angenommen, scheitert dann aber beim
+    Paketstart ("Failed to acquire enable resource"). Port 8443 lauschte, lieferte aber 404.
+  * Virtual DSM (kein Web Station): Der Port wird gar nicht erst geoeffnet, Verbindung abgelehnt.
+
+Schlussfolgerung: Der webservice-Worker gehoert zu Web Station und traegt seine Regeln in dessen
+nginx ein. Ein Portal wuerde also "install_dep_packages=...:WebStation" erzwingen — ein zweites
+Paket beim Kunden, nur damit HTTPS bequemer wird. Das ist der Preis nicht wert.
+
+v1 laeuft deshalb ueber den LAN-Port; fuer den Zugriff von aussen beschreibt die Anleitung die
+Reverse-Proxy-Regel in DSM (Systemsteuerung -> Anmeldeportal -> Reverse Proxy), die mit dem
+Zertifikat der NAS verschluesselt.
+
+Moeglicher Ausbau spaeter: beim Installieren pruefen, ob Web Station vorhanden ist, und das
+Portal nur dann anbieten.

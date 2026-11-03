@@ -71,13 +71,12 @@
         failed: 'Die Adresse konnte nicht ermittelt werden.'
       },
       plus: {
-        locked_title: '{name} gehört zu MPD Plus',
-        how: 'Freischalten: Der Verwalter trägt die Plus-Lizenz in den Einstellungen ein — einmal je Installation, ohne Abo.',
+        locked_title: '{name} ist für dieses Konto nicht freigeschaltet',
+        how: 'Der Verwalter schaltet Module je Konto in der Benutzerverwaltung frei.',
         desc_search: 'Volltextsuche über alle Alben: Titel, Notizen, Texte — mit Umlaut-Normalisierung und Treffer-Hervorhebung.',
         desc_stats: 'Statistik über den ganzen Bestand: Fotos je Jahr, Monat, Wochentag, Stunde, Geräte, Orte auf der Karte.',
         desc_tours: 'GPX-Touren als Kartenelement im Album — Strecke, Höhenprofil, Distanz und Dauer aus deinem Sport-Tracker.',
         desc_trails: 'Standorthistorie: wo warst du wann? Tagesweg, Aufenthalte mit Ortsnamen, Jahres-Heatmap — aus OwnTracks und Google-Import, alles auf der eigenen NAS.',
-        desc_memories: '„Heute vor … Jahren": jeden Morgen eine Auswahl aus deinen Alben, als Benachrichtigung in der App.'
       },
       index: {
         loading_albums: 'Lade Alben',
@@ -549,25 +548,7 @@
         smtp_test_sending: 'Sende Testmail…',
         smtp_test_ok: 'Testmail unterwegs',
         smtp_save: 'Speichern',
-        smtp_saved: 'Mailversand gespeichert',
-        section_plus: 'MPD Plus',
-        plus_state_name: 'Lizenz',
-        plus_state_valid: 'Gültig für {customer} · Module: {modules}',
-        plus_expires: 'gültig bis {date}',
-        plus_expires_soon: 'läuft in {days} Tagen ab ({date})',
-        plus_state_grace: 'Abgelaufen am {date} — die Module laufen noch {days} Tage, dann sind sie gesperrt.',
-        plus_state_expired: 'Abgelaufen am {date} — Plus ist aus, Basis läuft.',
-        plus_state_broken: 'Lizenzdatei unbrauchbar: {msg}',
-        plus_state_none: 'Keine Lizenz eingespielt.',
-        plus_not_enforced: '(Auf dieser Installation ist die Lizenzprüfung aus — alle Module sind frei.)',
-        plus_paste_name: 'Lizenz einspielen',
-        plus_paste_hint: 'Den Inhalt der Lizenzdatei hier einfügen. Geprüft wird die Signatur; erst dann wird gespeichert.',
-        plus_paste_empty: 'Bitte den Lizenztext einfügen.',
-        plus_install: 'Einspielen',
-        plus_installed: 'Lizenz eingespielt',
-        plus_remove: 'Lizenz entfernen',
-        plus_remove_title: 'Lizenz entfernen?',
-        plus_remove_body: 'Plus fällt damit weg, Basis läuft weiter. Die Datei kann jederzeit wieder eingespielt werden.'
+        smtp_saved: 'Mailversand gespeichert'
       },
       exif_view: {
         load_failed: '⚠️ EXIF-Daten konnten nicht geladen werden',
@@ -873,13 +854,12 @@
         failed: 'Could not determine the address.'
       },
       plus: {
-        locked_title: '{name} is part of MPD Plus',
-        how: 'To unlock: the administrator enters the Plus license in Settings — once per installation, no subscription.',
+        locked_title: '{name} is not enabled for this account',
+        how: 'The administrator enables modules per account in user management.',
         desc_search: 'Full-text search across all albums: titles, notes, texts — with umlaut normalisation and highlighted matches.',
         desc_stats: 'Statistics over the whole collection: photos per year, month, weekday, hour, cameras, places on the map.',
         desc_tours: 'GPX tours as a map element in the album — track, elevation, distance and duration from your sports tracker.',
         desc_trails: 'Location history: where were you when? Daily path, stays with place names, yearly heatmap — from OwnTracks and Google import, all on your own NAS.',
-        desc_memories: '“On this day, years ago”: every morning a selection from your albums, as a notification in the app.'
       },
       index: {
         loading_albums: 'Loading albums',
@@ -1347,24 +1327,6 @@
         smtp_test_ok: 'Test mail on its way',
         smtp_save: 'Save',
         smtp_saved: 'Mail delivery saved',
-        section_plus: 'MPD Plus',
-        plus_state_name: 'License',
-        plus_state_valid: 'Valid for {customer} · modules: {modules}',
-        plus_expires: 'valid until {date}',
-        plus_expires_soon: 'expires in {days} days ({date})',
-        plus_state_grace: 'Expired on {date} — the modules keep running for {days} more days, then they lock.',
-        plus_state_expired: 'Expired on {date} — Plus is off, the basics keep running.',
-        plus_state_broken: 'License file unusable: {msg}',
-        plus_state_none: 'No license installed.',
-        plus_not_enforced: '(License enforcement is off on this installation — all modules are free.)',
-        plus_paste_name: 'Install license',
-        plus_paste_hint: 'Paste the contents of the license file here. The signature is checked first; only then is it saved.',
-        plus_paste_empty: 'Please paste the license text.',
-        plus_install: 'Install',
-        plus_installed: 'License installed',
-        plus_remove: 'Remove license',
-        plus_remove_title: 'Remove license?',
-        plus_remove_body: 'Plus goes away, the basics keep running. The file can be installed again at any time.'
       },
       exif_view: {
         load_failed: '⚠️ EXIF data could not be loaded',

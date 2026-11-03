@@ -10,7 +10,7 @@ ist: **frisch installierte NAS, Handy im WLAN, oft ohne Internet.** Ein
 CDN-Skript waere ausgerechnet in diesem Moment die falsche Wahl (siehe
 ARCHITEKTUR.md: „Ohne Internet funktionieren Karten und Drag & Drop
 nicht"). Eine neue Python-Abhaengigkeit fuer 250 Zeilen Mathematik
-ebenfalls — dasselbe Argument wie bei `core/rsa_min.py`.
+ebenfalls.
 
 Umfang mit Absicht klein: **Byte-Modus, Fehlerkorrektur M, Versionen 1
 bis 10** (bis 213 Zeichen). Das deckt jede Serveradresse ab; laengere

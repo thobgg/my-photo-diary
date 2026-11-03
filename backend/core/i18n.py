@@ -113,8 +113,6 @@ LOCALES: dict = {
         },
         "settings_be": {
             "connect_no_url": "Keine Adresse bekannt — bitte MPD_BASE_URL setzen.",
-            "license_empty": "Kein Lizenztext übergeben.",
-            "license_invalid": "Lizenz nicht angenommen: {msg}",
             "admin_only": "Nur für Admin.",
             "body_must_be_object": "Body muss Objekt sein.",
         },
@@ -369,8 +367,6 @@ LOCALES: dict = {
         },
         "settings_be": {
             "connect_no_url": "No address known — please set MPD_BASE_URL.",
-            "license_empty": "No license text given.",
-            "license_invalid": "License not accepted: {msg}",
             "admin_only": "Admin only.",
             "body_must_be_object": "Body must be an object.",
         },

@@ -7,7 +7,6 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from core.i18n import t as _t
-from core.license import license_info
 from routers.deps import require_session, available_spaces, user_modules
 
 
@@ -246,6 +245,4 @@ async def health(request: Request):
         "shared"  : "shared" in spaces,
         "personal": "personal" in spaces,
         "modules" : sorted(user_modules(session)),
-        # Additiv 09/2026: Lizenzstatus (Basis frei, Module kosten)
-        "license" : license_info(),
     }

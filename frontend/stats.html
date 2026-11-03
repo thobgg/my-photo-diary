@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Stats | My Photo Diary</title>
+    <link rel="stylesheet" href="/css/fonts.css">
+    <link rel="stylesheet" href="/css/style.css?v=9">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.1/dist/chartjs-chart-matrix.min.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+        /* ── Header ── */
+        .stats-header {
+            background: var(--navy);
+            color: #fff;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 2px 8px rgba(0,0,0,.25);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            flex-wrap: wrap;
+        }
+        .back-btn {
+            background: rgba(255,255,255,.12);
+            border: none;
+            color: #fff;
+            padding: 6px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+        .back-btn:hover { background: rgba(255,255,255,.22); }
+        .header-title { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+        .header-title img { width: 32px; height: 32px; flex-shrink: 0; }
+        .header-title h1 { font-size: 17px; font-weight: 600; white-space: nowrap; }
+        .header-title .sub { font-size: 11px; opacity: .6; }
+
+        /* Space Toggle */
+        .space-toggle {
+            display: flex;
+            background: rgba(255,255,255,.1);
+            border-radius: 8px;
+            padding: 3px;
+            gap: 2px;
+        }
+        .space-btn {
+            background: none;
+            border: none;
+            color: rgba(255,255,255,.65);
+            padding: 5px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all .15s;
+            white-space: nowrap;
+        }
+        .space-btn.active {
+            background: var(--blue);
+            color: #fff;
+        }
+        .space-btn:hover:not(.active) { color: #fff; background: rgba(255,255,255,.15); }
+
+        /* Summary Pills */
+        .header-summary { display: flex; gap: 16px; margin-left: auto; }
+        .sum-pill { text-align: center; }
+        .sum-pill .val { font-size: 17px; font-weight: 700; color: var(--gold-lt); }
+        .sum-pill .lbl { font-size: 10px; opacity: .6; text-transform: uppercase; letter-spacing: .5px; }
+
+        /* ── Scan Overlay ── */
+        #scan-overlay {
+            position: fixed; inset: 0;
+            background: var(--bg);
+            opacity: 0.95;
+            backdrop-filter: blur(4px);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 500; flex-direction: column;
+        }
+        #scan-overlay.hidden { display: none; }
+        .scan-card {
+            background: var(--surface);
+            border-radius: 16px;
+            padding: 32px 44px;
+            box-shadow: 0 8px 40px rgba(30,58,95,.18);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+        }
+        .scan-icon { font-size: 40px; margin-bottom: 14px; animation: spin 3s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .scan-card h2 { font-size: 17px; color: var(--text); margin-bottom: 8px; }
+        .scan-detail { font-size: 12px; color: var(--muted); margin-bottom: 18px; min-height: 32px; }
+        .progress-wrap { background: var(--blue-pale); border-radius: 99px; height: 7px; overflow: hidden; margin-bottom: 8px; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, var(--blue), var(--blue-mid)); border-radius: 99px; transition: width .4s; width: 0%; }
+        .progress-txt { font-size: 11px; color: var(--muted); }
+
+        /* ── Main ── */
+        .stats-main {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 24px 20px 60px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* ── Cards ── */
+        .card {
+            background: var(--surface);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+        .card-header {
+            padding: 15px 20px 12px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .card-header h2 { font-size: 14px; font-weight: 600; color: var(--text); }
+        .card-sub { font-size: 11px; color: var(--muted); }
+        .card-controls { margin-left: auto; display: flex; gap: 5px; }
+        .ctrl { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 4px 10px; border-radius: 5px; font-size: 11px; cursor: pointer; transition: all .15s; }
+        .ctrl:hover, .ctrl.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+        .card-body { padding: 18px 20px; }
+
+        /* Two-column grid for smaller charts */
+        .chart-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        @media (max-width: 700px) { .chart-grid-2 { grid-template-columns: 1fr; } }
+
+        /* ── Heatmap ── */
+        .hm-month-labels { display: flex; gap: 3px; padding-left: 36px; margin-bottom: 4px; }
+        .hm-month-labels span { width: 20px; font-size: 10px; color: var(--muted); text-align: center; }
+        .hm-row { display: flex; align-items: center; gap: 3px; }
+        .hm-year-lbl { width: 32px; font-size: 10px; color: var(--muted); text-align: right; padding-right: 4px; cursor: pointer; font-weight: 500; }
+        .hm-year-lbl:hover { color: var(--blue); text-decoration: underline; }
+        .hm-cell { width: 20px; height: 20px; border-radius: 3px; cursor: pointer; transition: transform .1s; }
+        .hm-cell:hover { transform: scale(1.3); z-index: 10; position: relative; }
+        .hm-legend { display: flex; align-items: center; gap: 3px; margin-top: 12px; font-size: 11px; color: var(--muted); }
+        .leg-cell { width: 13px; height: 13px; border-radius: 2px; }
+
+        /* Drilldown */
+        #drilldown-card { display: none; }
+        #drilldown-card.visible { display: block; }
+        .week-outer { display: flex; align-items: start; overflow-x: auto; }
+        .week-day-labels { display: grid; grid-template-rows: repeat(7, 14px); gap: 3px; margin-right: 4px; padding-top: 1px; }
+        .week-day-lbl { font-size: 10px; color: var(--muted); line-height: 14px; }
+        .week-grid { display: inline-grid; gap: 3px; }
+        .wk-cell { width: 14px; height: 14px; border-radius: 2px; cursor: default; transition: transform .1s; }
+        .wk-cell:hover { transform: scale(1.35); }
+
+        /* ── Tooltip ── */
+        #tt {
+            position: fixed;
+            background: var(--navy);
+            color: #fff;
+            padding: 6px 11px;
+            border-radius: 6px;
+            font-size: 11px;
+            pointer-events: none;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity .12s;
+            z-index: 9999;
+            box-shadow: 0 4px 16px rgba(0,0,0,.3);
+        }
+        #tt.on { opacity: 1; }
+
+        /* ── Device Timeline ── */
+        .timeline-wrap { overflow-x: auto; }
+        .timeline-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+        .timeline-row:last-child { border-bottom: none; }
+        .tl-name { width: 200px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+        .tl-bar-wrap { flex: 1; position: relative; height: 18px; min-width: 200px; }
+        .tl-bar {
+            position: absolute;
+            height: 100%;
+            border-radius: 3px;
+            background: var(--blue);
+            opacity: .85;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            padding: 0 4px;
+        }
+        .tl-year-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--muted);
+            padding: 4px 0 0 208px;
+        }
+
+        /* ── Error ── */
+        .err { background: #fff5f5; border: 1px solid #fca5a5; border-radius: 8px; padding: 14px 18px; color: #991b1b; font-size: 13px; }
+
+        /* ── Map ── */
+        #map { height: 380px; border-radius: 6px; z-index: 1; }
+        .leaflet-container { background: #e8eef4; }
+
+        /* ── Stats-Tabelle (Speicher/Jahr + Top Alben) ── */
+        .stats-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .stats-table th {
+            text-align: right; padding: 7px 16px 7px 8px;
+            font-size: 10px; font-weight: 600; text-transform: uppercase;
+            letter-spacing: .5px; color: var(--muted);
+            border-bottom: 2px solid var(--border);
+            white-space: nowrap;
+        }
+        .stats-table th:first-child, .stats-table th.col-name { text-align: left; padding-left: 16px; }
+        .stats-table td {
+            padding: 7px 16px 7px 8px; text-align: right;
+            border-bottom: 1px solid var(--border); color: var(--text);
+            white-space: nowrap;
+        }
+        .stats-table td:first-child, .stats-table td.col-name { text-align: left; padding-left: 16px; }
+        .stats-table tr:last-child td { border-bottom: none; }
+        .stats-table tr:hover td { background: var(--blue-pale); }
+        .stats-table td.col-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+        .stats-table td.col-rank { color: var(--muted); width: 30px; }
+        .stats-table td.col-count { color: var(--text); font-weight: 600; }
+        .stats-table td.col-muted { color: var(--muted); }
+        .stats-table td.col-bar { width: 100px; padding: 0 12px; }
+        .tbl-bar-wrap { background: var(--blue-pale); border-radius: 3px; height: 7px; overflow: hidden; }
+        .tbl-bar { height: 100%; border-radius: 3px; background: var(--blue); }
+        @media (max-width: 600px) {
+            .stats-table td.col-bar, .stats-table th.col-bar { display: none; }
+            .stats-table td.col-name { max-width: 120px; }
+        }
+
+        @media (max-width: 600px) {
+            .header-summary { display: none; }
+            .stats-main { padding: 14px 10px 40px; }
+            .hm-cell { width: 15px; height: 15px; }
+        }
+    </style>
+    <script>document.documentElement.setAttribute("data-theme",localStorage.getItem("mpd-theme")||"dark")</script>
+</head>
+<body>
+
+<div id="tt"></div>
+
+<div id="scan-overlay">
+    <div class="scan-card">
+        <div class="scan-icon">⚙️</div>
+        <h2>EXIF-Daten werden gescannt</h2>
+        <div class="scan-detail" id="scan-detail">Initialisierung…</div>
+        <div class="progress-wrap"><div class="progress-fill" id="pfill"></div></div>
+        <div class="progress-txt" id="ptxt">Album 0 von 0</div>
+    </div>
+</div>
+
+<header class="stats-header">
+    <a href="/" class="header-brand" title="Zur Startseite">
+        <svg class="header-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 580">
+          <rect x="60" y="80" width="480" height="420" rx="48" ry="48" fill="#1a2d45"/>
+          <rect x="30" y="50" width="480" height="420" rx="48" ry="48" fill="#1e3a5f"/>
+          <rect x="30" y="50" width="480" height="420" rx="48" ry="48" fill="none" stroke="#4F81BD" stroke-width="6"/>
+          <rect x="140" y="20" width="160" height="50" rx="16" ry="16" fill="#2a4a70"/>
+          <rect x="140" y="20" width="160" height="50" rx="16" ry="16" fill="none" stroke="#4F81BD" stroke-width="5"/>
+          <rect x="60" y="25" width="55" height="38" rx="12" ry="12" fill="#3a6090"/>
+          <rect x="60" y="25" width="55" height="38" rx="12" ry="12" fill="none" stroke="#4F81BD" stroke-width="4"/>
+          <rect x="360" y="80" width="110" height="60" rx="8" ry="8" fill="#0d1f33"/>
+          <rect x="360" y="80" width="110" height="60" rx="8" ry="8" fill="none" stroke="#4F81BD" stroke-width="3"/>
+          <circle cx="230" cy="295" r="175" fill="#162840"/>
+          <circle cx="230" cy="295" r="175" fill="none" stroke="#4F81BD" stroke-width="8"/>
+          <circle cx="230" cy="295" r="135" fill="#0d1e30"/>
+          <circle cx="230" cy="295" r="135" fill="none" stroke="#3a6090" stroke-width="5"/>
+          <circle cx="230" cy="295" r="95" fill="#060e18"/>
+          <circle cx="195" cy="258" r="28" fill="#1a3a5c" opacity="0.7"/>
+          <circle cx="200" cy="263" r="12" fill="#2E75B6" opacity="0.4"/>
+          <rect x="355" y="400" width="38" height="80"  rx="5" fill="#B8860B"/>
+          <rect x="403" y="355" width="38" height="125" rx="5" fill="#B8860B"/>
+          <rect x="451" y="300" width="38" height="180" rx="5" fill="#B8860B"/>
+          <rect x="499" y="330" width="38" height="150" rx="5" fill="#B8860B"/>
+          <line x1="348" y1="482" x2="545" y2="482" stroke="#B8860B" stroke-width="5" stroke-linecap="round"/>
+          <polyline points="374,395 422,348 470,293 518,323" fill="none" stroke="#f0c040" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="374" cy="395" r="8" fill="#f0c040"/>
+          <circle cx="422" cy="348" r="8" fill="#f0c040"/>
+          <circle cx="470" cy="293" r="8" fill="#f0c040"/>
+          <circle cx="518" cy="323" r="8" fill="#f0c040"/>
+        </svg>
+        <div class="header-titles">
+            <span class="header-name">MPD Stats</span>
+            <span class="header-name-short">Stats</span>
+            <span class="header-slogan">where your memories stay yours.</span>
+        </div>
+    </a>
+    <div class="space-toggle" id="space-toggle">
+        <button class="space-btn active" data-space="shared" onclick="setSpace('shared')">Geteilt</button>
+        <button class="space-btn" data-space="both" onclick="setSpace('both')">Beide</button>
+        <button class="space-btn" data-space="personal" onclick="setSpace('personal')">Privat</button>
+    </div>
+    <div class="header-summary" id="hsum" style="display:none">
+        <div class="sum-pill"><div class="val" id="s-total">–</div><div class="lbl">Fotos</div></div>
+        <div class="sum-pill"><div class="val" id="s-years">–</div><div class="lbl">Jahre</div></div>
+        <div class="sum-pill"><div class="val" id="s-dev">–</div><div class="lbl">Geräte</div></div>
+        <div class="sum-pill"><div class="val" id="s-size">–</div><div class="lbl">Gesamt</div></div>
+    </div>
+    <button id="theme-btn" class="back-btn" title="Theme wechseln" onclick="toggleThemePicker()" style="background:rgba(255,255,255,.12);border-radius:6px;padding:0.4rem 0.6rem;font-size:1rem;text-decoration:none;">🎨</button>
+</header>
+
+<main class="stats-main" id="main">
+
+    <!-- 1. Heatmap Monat/Jahr -->
+    <div class="card">
+        <div class="card-header">
+            <h2>📅 Monat / Jahr</h2>
+            <span class="card-sub">Alle Jahrzehnte auf einen Blick · Klick auf Jahr → Drilldown</span>
+        </div>
+        <div class="card-body">
+            <div class="hm-month-labels" id="hm-months"></div>
+            <div id="hm-grid"></div>
+            <div class="hm-legend" id="hm-legend"></div>
+        </div>
+    </div>
+
+    <!-- 2. Drilldown Woche -->
+    <div class="card" id="drilldown-card">
+        <div class="card-header">
+            <h2>🗓️ Tag / Woche</h2>
+            <span class="card-sub" id="dd-sub"></span>
+            <div class="card-controls">
+                <button class="ctrl" onclick="closeDrilldown()">✕ Schließen</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="week-outer">
+                <div class="week-day-labels" id="wk-days"></div>
+                <div id="wk-grid"></div>
+            </div>
+            <div class="hm-legend" id="wk-legend"></div>
+        </div>
+    </div>
+
+    <!-- 3. Fotos / Jahr -->
+    <div class="card">
+        <div class="card-header">
+            <h2>📈 Fotos pro Jahr</h2>
+            <span class="card-sub">Trend über alle Jahrzehnte</span>
+        </div>
+        <div class="card-body">
+            <div style="position:relative;height:200px"><canvas id="c-year"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 4+5. Fotos/Monat & Saisonalität -->
+    <div class="chart-grid-2">
+        <div class="card">
+            <div class="card-header">
+                <h2>📆 Fotos pro Monat</h2>
+                <span class="card-sub">Saisonales Muster</span>
+            </div>
+            <div class="card-body">
+                <div style="position:relative;height:180px"><canvas id="c-month"></canvas></div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <h2>🌸 Jahreszeit</h2>
+                <span class="card-sub">Frühling · Sommer · Herbst · Winter</span>
+            </div>
+            <div class="card-body" style="display:flex;gap:16px;align-items:center">
+                <div style="position:relative;height:180px;flex:0 0 180px"><canvas id="c-season"></canvas></div>
+                <div id="season-legend" style="font-size:12px;display:flex;flex-direction:column;gap:6px;flex:1"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. Wochentag -->
+    <div class="card">
+        <div class="card-header">
+            <h2>📅 Wochentag-Verteilung</h2>
+            <span class="card-sub">Mo – So</span>
+        </div>
+        <div class="card-body">
+            <div style="position:relative;height:160px"><canvas id="c-weekday"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 7. Gerät/Kamera -->
+    <div class="card">
+        <div class="card-header">
+            <h2>📷 Gerät / Kamera</h2>
+            <span class="card-sub">Kamera-Eras</span>
+            <div class="card-controls">
+                <button class="ctrl active" id="btn-donut" onclick="setDeviceView('donut')">Kreis</button>
+                <button class="ctrl" id="btn-bar" onclick="setDeviceView('bar')">Balken</button>
+                <button class="ctrl" id="btn-tl" onclick="setDeviceView('timeline')">Zeitstrahl</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="device-donut-wrap" style="display:flex;gap:20px;flex-wrap:wrap;align-items:center">
+                <div style="position:relative;height:240px;flex:0 0 240px;max-width:100%"><canvas id="c-device"></canvas></div>
+                <div id="device-legend" style="flex:1;min-width:180px;font-size:12px;display:flex;flex-direction:column;gap:6px"></div>
+            </div>
+            <div id="device-timeline-wrap" style="display:none">
+                <div class="tl-year-labels" id="tl-year-labels"></div>
+                <div class="timeline-wrap" id="tl-rows"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 8. GPS-Quote -->
+    <div class="card">
+        <div class="card-header">
+            <h2>📍 GPS-Abdeckung pro Jahr</h2>
+            <span class="card-sub">% der Fotos mit GPS-Koordinaten</span>
+        </div>
+        <div class="card-body">
+            <div style="position:relative;height:180px"><canvas id="c-gps"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 9. Dateigröße-Entwicklung -->
+    <div class="card">
+        <div class="card-header">
+            <h2>💾 Dateigröße-Entwicklung</h2>
+            <span class="card-sub">Ø MB pro Foto</span>
+        </div>
+        <div class="card-body">
+            <div style="position:relative;height:180px"><canvas id="c-size"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 10. Weltkarte -->
+    <div class="card" id="map-card">
+        <div class="card-header">
+            <h2>🗺️ Foto-Weltkarte</h2>
+            <span class="card-sub" id="map-sub">GPS-Punkte werden geladen…</span>
+            <div class="card-controls">
+                <button class="ctrl active" id="btn-map-dots" onclick="setMapMode('dots')">Punkte</button>
+                <button class="ctrl" id="btn-map-heat" onclick="setMapMode('heat')">Heatmap</button>
+            </div>
+        </div>
+        <div class="card-body" style="padding:12px 12px 16px">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <!-- 11. Länder -->
+    <div class="card" id="geo-charts" style="display:none">
+        <div class="card-header">
+            <h2>🌍 Top Länder</h2>
+            <span class="card-sub">nach Fotoanzahl</span>
+        </div>
+        <div class="card-body" style="display:flex;gap:16px;align-items:center">
+            <div style="position:relative;height:240px;flex:0 0 240px"><canvas id="c-country"></canvas></div>
+            <div id="country-legend" style="flex:1;font-size:12px;display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+    </div>
+
+    <!-- 12. Tageszeit -->
+    <div class="card">
+        <div class="card-header">
+            <h2>🕐 Tageszeit-Verteilung</h2>
+            <span class="card-sub">Zu welcher Stunde entstehen die meisten Fotos?</span>
+        </div>
+        <div class="card-body">
+            <div style="position:relative;height:180px"><canvas id="c-hour"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 13. Speicher pro Jahr -->
+    <div class="card">
+        <div class="card-header">
+            <h2>📦 Speicher pro Jahr</h2>
+            <span class="card-sub">Jahr · Fotos · Gesamtgröße</span>
+        </div>
+        <div class="card-body" style="padding:0 0 4px">
+            <div id="storage-year-table"></div>
+        </div>
+    </div>
+
+    <!-- 14. Top Alben -->
+    <div class="card">
+        <div class="card-header">
+            <h2>🗂️ Top Alben</h2>
+            <span class="card-sub">nach Fotoanzahl · Top 20 · Rang · Name · Fotos · GB</span>
+        </div>
+        <div class="card-body" style="padding:0 0 4px">
+            <div class="album-list" id="album-list"></div>
+        </div>
+    </div>
+
+    <!-- 15. Tagebuch-Text-Übersicht -->
+    <div class="card" id="text-summary-card" style="display:none">
+        <div class="card-header">
+            <h2>✍️ Tagebuch-Texte</h2>
+            <span class="card-sub">Textelemente in allen Alben</span>
+        </div>
+        <div class="card-body">
+            <div class="header-summary" id="text-pills" style="display:flex;gap:20px;flex-wrap:wrap;padding:4px 0 8px"></div>
+        </div>
+    </div>
+
+    <!-- 16. Schreibaktivität pro Jahr -->
+    <div class="card" id="text-year-card" style="display:none">
+        <div class="card-header">
+            <h2>📝 Schreibaktivität pro Jahr</h2>
+            <span class="card-sub">Wörter in Textelementen</span>
+        </div>
+        <div class="card-body">
+            <div style="position:relative;height:200px"><canvas id="c-text-year"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 17. Stil-Verteilung + Top Alben nach Text -->
+    <div class="chart-grid-2" id="text-grid-card" style="display:none">
+        <div class="card">
+            <div class="card-header">
+                <h2>🏷️ Text-Stile</h2>
+                <span class="card-sub">Verteilung der Elementtypen</span>
+            </div>
+            <div class="card-body" style="display:flex;gap:16px;align-items:center">
+                <div style="position:relative;height:180px;flex:0 0 180px;max-width:100%"><canvas id="c-text-style"></canvas></div>
+                <div id="text-style-legend" style="flex:1;min-width:130px;font-size:12px;display:flex;flex-direction:column;gap:6px"></div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header">
+                <h2>📖 Top Alben · Text</h2>
+                <span class="card-sub">nach Anzahl Textelemente</span>
+            </div>
+            <div class="card-body" style="padding:0 0 4px">
+                <div id="text-top-table"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 18. Tagebuch-Score -->
+    <div class="card" id="text-score-card" style="display:none">
+        <div class="card-header">
+            <h2>🏆 Tagebuch-Score</h2>
+            <span class="card-sub">Textelemente ÷ Fotos · Top Alben · min. 5 Fotos</span>
+        </div>
+        <div class="card-body" style="padding:0 0 4px">
+            <div id="text-score-table"></div>
+        </div>
+    </div>
+
+</main>
+
+<script>
+// ============================================================
+//  MPD Stats v2 · Frontend
+// ============================================================
+
+const MONTHS = ["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"];
+const DAYS   = ["Mo","Di","Mi","Do","Fr","Sa","So"];
+const PALETTE = [
+    "#2E75B6","#4F81BD","#7FA8D1","#1e3a5f","#B8860B",
+    "#a3c4e8","#6d9bc3","#3a6fa0","#f0c040","#c4a010",
+    "#89b8dd","#254e7e","#5b9fd4","#9ec5e8","#345e8a"
+];
+const SEASON_COLORS = {
+    "Frühling": "#4caf50",
+    "Sommer"  : "#f9a825",
+    "Herbst"  : "#e65100",
+    "Winter"  : "#1565c0",
+};
+
+let statsData  = null;
+let currentSpace = "shared";
+let chartYear, chartMonth, chartSeason, chartWeekday, chartDevice, chartGps, chartSize;
+let deviceView = "donut";
+let polling;
+
+// ── Colour scale ──────────────────────────────────────────────
+function blueShade(ratio) {
+    if (ratio === 0) return "#e8eef4";
+    const s = [208, 228, 247], e = [46, 117, 182];
+    return `rgb(${s.map((v,i) => Math.round(v + (e[i]-v)*ratio)).join(",")})`;
+}
+
+// ── Init ──────────────────────────────────────────────────────
+async function init() {
+    showOverlay(true);
+    await loadStats();
+}
+
+async function loadStats() {
+    try {
+        const r = await fetch(`/api/stats?space=${currentSpace}`);
+        if (r.status === 403) { window.location.href = '/'; return; }
+        if (r.status === 202) { startPolling(); return; }
+        const j = await r.json();
+        if (j.total_photos !== undefined) { renderAll(j); }
+        else { startPolling(); }
+    } catch(e) {
+        showErr("Verbindungsfehler: " + e.message);
+        showOverlay(false);
+    }
+}
+
+function startPolling() {
+    clearInterval(polling);
+    polling = setInterval(async () => {
+        try {
+            const r = await fetch(`/api/stats/status?space=${currentSpace}`);
+            const j = await r.json();
+            const spaces = Object.keys(j);
+            const scanning = spaces.find(s => j[s].scan_status === "scanning");
+            const errored  = spaces.find(s => j[s].scan_status === "error");
+            const allReady = spaces.every(s => j[s].cache_valid);
+
+            if (scanning) {
+                const st = j[scanning];
+                const pct = st.total > 0 ? Math.round(st.progress / st.total * 100) : 0;
+                document.getElementById("pfill").style.width = pct + "%";
+                document.getElementById("ptxt").textContent  = `Album ${st.progress} von ${st.total}`;
+                document.getElementById("scan-detail").textContent = st.album ? `Scanne: ${st.album}` : "Scan läuft…";
+            } else if (allReady) {
+                clearInterval(polling);
+                await loadStats();
+            } else if (errored) {
+                clearInterval(polling);
+                showErr("Scan-Fehler");
+                showOverlay(false);
+            }
+        } catch(e) { clearInterval(polling); showErr(e.message); showOverlay(false); }
+    }, 1500);
+}
+
+function setSpace(sp) {
+    currentSpace = sp;
+    document.querySelectorAll(".space-btn").forEach(b =>
+        b.classList.toggle("active", b.dataset.space === sp));
+    statsData = null;
+    destroyCharts();
+    showOverlay(true);
+    loadStats();
+}
+
+// ── Render ────────────────────────────────────────────────────
+function renderAll(data) {
+    statsData = data;
+    showOverlay(false);
+    updateSummary(data);
+    renderHeatmap(data);
+    renderChartYear(data);
+    renderChartMonth(data);
+    renderChartSeason(data);
+    renderChartWeekday(data);
+    renderChartDevice(data);
+    renderChartGps(data);
+    renderChartSize(data);
+}
+
+function showOverlay(v) { document.getElementById("scan-overlay").classList.toggle("hidden", !v); }
+
+function showErr(msg) {
+    document.getElementById("main").insertAdjacentHTML("afterbegin",
+        `<div class="err">⚠️ ${msg}</div>`);
+}
+
+function destroyCharts() {
+    [chartYear, chartMonth, chartSeason, chartWeekday, chartDevice, chartGps, chartSize]
+        .forEach(c => c && c.destroy());
+    chartYear = chartMonth = chartSeason = chartWeekday = chartDevice = chartGps = chartSize = null;
+}
+
+function updateSummary(d) {
+    document.getElementById("s-total").textContent = (d.total_photos||0).toLocaleString("de");
+    const ppy = d.photos_per_year || {};
+    const yrs = Object.keys(ppy);
+    document.getElementById("s-years").textContent = yrs.length > 0
+        ? (Math.max(...yrs.map(Number)) - Math.min(...yrs.map(Number)) + 1) : "–";
+    document.getElementById("s-dev").textContent = Object.keys(d.devices||{}).length;
+    const totalMb = d.total_size_mb || 0;
+    document.getElementById("s-size").textContent = totalMb >= 1024
+        ? (totalMb / 1024).toFixed(1) + " GB"
+        : totalMb.toFixed(0) + " MB";
+    document.getElementById("hsum").style.display = "flex";
+}
+
+// ── Heatmap Monat/Jahr ────────────────────────────────────────
+function renderHeatmap(data) {
+    const pym  = data.photos_per_year_month || {};
+    const years = Object.keys(pym).map(Number).sort((a,b) => b-a);
+    if (!years.length) return;
+
+    let max = 0;
+    years.forEach(y => { for(let m=1;m<=12;m++) max = Math.max(max, pym[y]?.[m]||0); });
+
+    // Month labels
+    const ml = document.getElementById("hm-months");
+    ml.innerHTML = MONTHS.map(m => `<span>${m}</span>`).join("");
+
+    const grid = document.getElementById("hm-grid");
+    grid.innerHTML = "";
+    years.forEach(y => {
+        const row = document.createElement("div");
+        row.className = "hm-row";
+        const lbl = document.createElement("div");
+        lbl.className = "hm-year-lbl";
+        lbl.textContent = y;
+        lbl.onclick = () => openDrilldown(y);
+        row.appendChild(lbl);
+        for(let m=1;m<=12;m++) {
+            const cnt   = pym[y]?.[m] || 0;
+            const ratio = max > 0 ? cnt/max : 0;
+            const cell  = document.createElement("div");
+            cell.className = "hm-cell";
+            cell.style.background = blueShade(ratio);
+            cell.addEventListener("mouseenter", e => tt(e, `${MONTHS[m-1]} ${y}: ${cnt.toLocaleString("de")} Fotos`));
+            cell.addEventListener("mouseleave", tth);
+            cell.onclick = () => openDrilldown(y);
+            row.appendChild(cell);
+        }
+        grid.appendChild(row);
+    });
+    renderLegend("hm-legend", max);
+}
+
+function renderLegend(id, max) {
+    const el = document.getElementById(id);
+    el.innerHTML = "<span>Wenig</span>";
+    [0, .15, .35, .6, .85, 1].forEach(s => {
+        const c = document.createElement("div");
+        c.className = "leg-cell";
+        c.style.background = blueShade(s);
+        el.appendChild(c);
+    });
+    el.insertAdjacentHTML("beforeend", "<span>Viel</span>");
+}
+
+// ── Drilldown Woche ───────────────────────────────────────────
+function openDrilldown(year) {
+    if (!statsData) return;
+    const pyw = statsData.photos_per_year_week?.[year] || {};
+    let max = 0;
+    Object.values(pyw).forEach(v => max = Math.max(max, v));
+    const maxWeek = Math.max(...Object.keys(pyw).map(k => parseInt(k)), 52);
+
+    document.getElementById("wk-days").innerHTML =
+        DAYS.map(d => `<div class="week-day-lbl">${d}</div>`).join("");
+
+    const wg = document.getElementById("wk-grid");
+    wg.style.cssText = `display:inline-grid;grid-template-columns:repeat(${maxWeek},14px);grid-template-rows:repeat(7,14px);gap:3px`;
+    wg.innerHTML = "";
+
+    for(let d=0;d<7;d++) {
+        for(let w=1;w<=maxWeek;w++) {
+            const cnt   = pyw[`${w}_${d}`] || 0;
+            const ratio = max > 0 ? cnt/max : 0;
+            const cell  = document.createElement("div");
+            cell.className = "wk-cell";
+            cell.style.cssText = `background:${blueShade(ratio)};grid-column:${w};grid-row:${d+1}`;
+            if(cnt > 0) {
+                cell.addEventListener("mouseenter", e => tt(e, `KW ${w}, ${DAYS[d]}: ${cnt} Fotos`));
+                cell.addEventListener("mouseleave", tth);
+            }
+            wg.appendChild(cell);
+        }
+    }
+    renderLegend("wk-legend", max);
+    document.getElementById("dd-sub").textContent = `Jahr ${year}`;
+    const card = document.getElementById("drilldown-card");
+    card.classList.add("visible");
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function closeDrilldown() {
+    document.getElementById("drilldown-card").classList.remove("visible");
+}
+
+// ── Chart: Fotos/Jahr ─────────────────────────────────────────
+function renderChartYear(data) {
+    const ppy = data.photos_per_year || {};
+    const years = Object.keys(ppy).map(Number).sort((a,b)=>a-b);
+    const ctx = document.getElementById("c-year").getContext("2d");
+    if(chartYear) chartYear.destroy();
+    chartYear = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: years,
+            datasets: [{
+                data: years.map(y => ppy[y]),
+                borderColor: "#2E75B6", backgroundColor: "rgba(46,117,182,.1)",
+                borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6,
+                pointBackgroundColor: "#2E75B6", fill: true, tension: 0.35,
+            }]
+        },
+        options: _lineOpts("Fotos"),
+    });
+}
+
+// ── Chart: Fotos/Monat ────────────────────────────────────────
+function renderChartMonth(data) {
+    const ppm = data.photos_per_month || {};
+    const ctx = document.getElementById("c-month").getContext("2d");
+    if(chartMonth) chartMonth.destroy();
+    chartMonth = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: MONTHS,
+            datasets: [{
+                data: Array.from({length:12}, (_,i) => ppm[i+1] || 0),
+                backgroundColor: MONTHS.map((_,i) => {
+                    const season = _SEASONS[i+1];
+                    return SEASON_COLORS[season] + "cc";
+                }),
+                borderRadius: 4,
+            }]
+        },
+        options: _barOpts("Fotos"),
+    });
+}
+
+const _SEASONS = {
+    1:"Winter",2:"Winter",3:"Frühling",4:"Frühling",5:"Frühling",
+    6:"Sommer",7:"Sommer",8:"Sommer",9:"Herbst",10:"Herbst",11:"Herbst",12:"Winter"
+};
+
+// ── Chart: Jahreszeit ─────────────────────────────────────────
+function renderChartSeason(data) {
+    const sc     = data.season_counts || {};
+    const order  = ["Frühling","Sommer","Herbst","Winter"];
+    const labels = order.filter(s => sc[s]);
+    const counts = labels.map(s => sc[s]);
+    const total  = counts.reduce((a,b)=>a+b,0);
+    const ctx    = document.getElementById("c-season").getContext("2d");
+    if(chartSeason) chartSeason.destroy();
+    chartSeason = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+            labels,
+            datasets: [{
+                data: counts,
+                backgroundColor: labels.map(s => SEASON_COLORS[s]),
+                borderColor: cssVar("--surface") || "#fff", borderWidth: 2, hoverOffset: 6,
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false, cutout: "60%",
+            plugins: { legend: {display:false}, tooltip: { callbacks: {
+                label: c => ` ${c.parsed.toLocaleString("de")} (${Math.round(c.parsed/total*100)}%)`
+            }}}
+        }
+    });
+    const ld = document.getElementById("season-legend");
+    ld.innerHTML = labels.map((s,i) =>
+        `<div style="display:flex;align-items:center;gap:6px">
+            <div style="width:11px;height:11px;border-radius:50%;background:${SEASON_COLORS[s]}"></div>
+            <span>${s}</span>
+            <span style="margin-left:auto;color:var(--muted)">${counts[i].toLocaleString("de")}</span>
+        </div>`).join("");
+}
+
+// ── Chart: Wochentag ─────────────────────────────────────────
+function renderChartWeekday(data) {
+    const wdc = data.weekday_counts || {};
+    const ctx = document.getElementById("c-weekday").getContext("2d");
+    if(chartWeekday) chartWeekday.destroy();
+    chartWeekday = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: DAYS,
+            datasets: [{
+                data: Array.from({length:7}, (_,i) => wdc[i] || wdc[String(i)] || 0),
+                backgroundColor: DAYS.map((_,i) => i >= 5 ? "#f0c04099" : "#2E75B699"),
+                borderRadius: 4,
+            }]
+        },
+        options: _barOpts("Fotos"),
+    });
+}
+
+// ── Chart: Gerät ──────────────────────────────────────────────
+function renderChartDevice(data, mode) {
+    if(mode) deviceView = mode;
+    const devs   = data.devices || {};
+    const entries = Object.entries(devs).sort((a,b)=>b[1]-a[1]).slice(0,12);
+    const labels  = entries.map(e=>e[0]);
+    const counts  = entries.map(e=>e[1]);
+    const total   = counts.reduce((a,b)=>a+b,0);
+
+    // Toggle views
+    const dw = document.getElementById("device-donut-wrap");
+    const tw = document.getElementById("device-timeline-wrap");
+
+    if(deviceView === "timeline") {
+        dw.style.display = "none";
+        tw.style.display = "block";
+        renderDeviceTimeline(data);
+        return;
+    }
+
+    dw.style.display = "flex";
+    tw.style.display = "none";
+    const ctx = document.getElementById("c-device").getContext("2d");
+    if(chartDevice) chartDevice.destroy();
+
+    if(deviceView === "donut") {
+        chartDevice = new Chart(ctx, {
+            type: "doughnut",
+            data: { labels, datasets: [{
+                data: counts,
+                backgroundColor: PALETTE, borderColor: cssVar("--surface") || "#fff", borderWidth: 2, hoverOffset: 8,
+            }]},
+            options: {
+                responsive: true, maintainAspectRatio: false, cutout: "62%",
+                plugins: { legend: {display:false}, tooltip: { callbacks: {
+                    label: c => ` ${c.parsed.toLocaleString("de")} (${Math.round(c.parsed/total*100)}%)`
+                }}}
+            }
+        });
+    } else {
+        chartDevice = new Chart(ctx, {
+            type: "bar",
+            data: { labels, datasets: [{
+                data: counts, backgroundColor: PALETTE, borderRadius: 4,
+            }]},
+            options: { ...(_barOpts("Fotos")), indexAxis: "y" }
+        });
+    }
+
+    document.getElementById("device-legend").innerHTML = entries.map((e,i) => {
+        const pct = total > 0 ? Math.round(e[1]/total*100) : 0;
+        return `<div style="display:flex;align-items:center;gap:7px">
+            <div style="width:11px;height:11px;border-radius:3px;background:${PALETTE[i]};flex-shrink:0"></div>
+            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e[0]}">${e[0]}</span>
+            <span style="color:var(--muted);font-size:11px">${e[1].toLocaleString("de")} · ${pct}%</span>
+        </div>`;
+    }).join("");
+}
+
+function renderDeviceTimeline(data) {
+    const tl = (data.device_timeline || []).slice(0, 15);
+    if(!tl.length) return;
+
+    const minYear = Math.min(...tl.map(d => d.first).filter(Boolean));
+    const maxYear = Math.max(...tl.map(d => d.last).filter(Boolean));
+    const span    = maxYear - minYear || 1;
+
+    // Year axis labels
+    const labels = document.getElementById("tl-year-labels");
+    const steps  = 5;
+    labels.innerHTML = Array.from({length: steps+1}, (_,i) =>
+        `<span>${Math.round(minYear + span/steps*i)}</span>`).join("");
+
+    const rows = document.getElementById("tl-rows");
+    rows.innerHTML = tl.map(d => {
+        const left  = ((d.first - minYear) / span * 100).toFixed(1);
+        const width = (((d.last  - d.first) / span) * 100 + 1).toFixed(1);
+        const label = d.first === d.last ? d.first : `${d.first}–${d.last}`;
+        return `<div class="timeline-row">
+            <div class="tl-name" title="${d.device}">${d.device}</div>
+            <div class="tl-bar-wrap">
+                <div class="tl-bar" style="left:${left}%;width:${width}%">
+                    ${parseFloat(width) > 8 ? label : ""}
+                </div>
+            </div>
+        </div>`;
+    }).join("");
+}
+
+function setDeviceView(mode) {
+    deviceView = mode;
+    ["donut","bar","tl"].forEach(m =>
+        document.getElementById("btn-"+m).classList.toggle("active", m===mode));
+    if(statsData) renderChartDevice(statsData, mode);
+}
+
+// ── Chart: GPS-Abdeckung ──────────────────────────────────────
+function renderChartGps(data) {
+    const gps   = data.gps_coverage_pct || {};
+    const years = Object.keys(gps).map(Number).sort((a,b)=>a-b);
+    const ctx   = document.getElementById("c-gps").getContext("2d");
+    if(chartGps) chartGps.destroy();
+    chartGps = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: years,
+            datasets: [{
+                data: years.map(y => gps[y]),
+                borderColor: "#4caf50", backgroundColor: "rgba(76,175,80,.1)",
+                borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6,
+                pointBackgroundColor: "#4caf50", fill: true, tension: 0.35,
+            }]
+        },
+        options: _lineOpts("%"),
+    });
+}
+
+// ── Chart: Dateigröße ─────────────────────────────────────────
+function renderChartSize(data) {
+    const afk  = data.avg_filesize_mb_per_year || {};
+    const years = Object.keys(afk).map(Number).sort((a,b)=>a-b);
+    const ctx   = document.getElementById("c-size").getContext("2d");
+    if(chartSize) chartSize.destroy();
+    chartSize = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: years,
+            datasets: [{
+                data: years.map(y => afk[y]),
+                borderColor: var_gold, backgroundColor: "rgba(184,134,11,.1)",
+                borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6,
+                pointBackgroundColor: var_gold, fill: true, tension: 0.35,
+            }]
+        },
+        options: _lineOpts("MB"),
+    });
+}
+
+const var_gold = "#B8860B";
+
+// ── Theme-aware Farben für Chart.js ──────────────────────────
+function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+// ── Shared Chart Options ──────────────────────────────────────
+function _lineOpts(unit) {
+    const gridClr = cssVar('--border') || '#edf1f7';
+    const tickClr = cssVar('--muted')  || '#6b7f96';
+    return {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: {display:false}, tooltip: { callbacks: {
+            label: c => ` ${c.parsed.y.toLocaleString("de")} ${unit}`
+        }}},
+        scales: {
+            x: { grid: {color:gridClr}, ticks: {color:tickClr,font:{size:10},maxTicksLimit:14} },
+            y: { grid: {color:gridClr}, ticks: {color:tickClr,font:{size:10},
+                callback: v => parseFloat(v).toLocaleString("de", {maximumFractionDigits: 2})
+            }}
+        }
+    };
+}
+
+function _barOpts(unit) {
+    const gridClr = cssVar('--border') || '#edf1f7';
+    const tickClr = cssVar('--muted')  || '#6b7f96';
+    return {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: {display:false}, tooltip: { callbacks: {
+            label: c => ` ${c.parsed.y?.toLocaleString("de") ?? c.parsed.x?.toLocaleString("de")} ${unit}`
+        }}},
+        scales: {
+            x: { grid: {color:gridClr}, ticks: {color:tickClr,font:{size:10}} },
+            y: { grid: {color:gridClr}, ticks: {color:tickClr,font:{size:10},
+                callback: v => v >= 1000 ? (v/1000).toFixed(1)+"k" : v
+            }}
+        }
+    };
+}
+
+// ── Tooltip ───────────────────────────────────────────────────
+const tooltip = document.getElementById("tt");
+function tt(e, text) {
+    tooltip.textContent = text;
+    tooltip.classList.add("on");
+    mv(e);
+}
+function tth() { tooltip.classList.remove("on"); }
+function mv(e) {
+    tooltip.style.left = (e.clientX + 14) + "px";
+    tooltip.style.top  = (e.clientY -  8) + "px";
+}
+document.addEventListener("mousemove", e => { if(tooltip.classList.contains("on")) mv(e); });
+
+// ── Geo / Map ─────────────────────────────────────────────────
+let leafletMap = null;
+let mapMode    = "dots";
+let mapDotLayer  = null;
+let mapHeatLayer = null;
+let chartCountry, chartCity, chartHour;
+
+async function loadGeo() {
+    const subEl = document.getElementById("map-sub");
+    try {
+        const r = await fetch(`/api/stats/geo?space=${currentSpace}`);
+
+        // Background geocoding still running — show progress + retry
+        if (r.status === 202) {
+            const j = await r.json();
+            const st = j.status && Object.values(j.status)[0];
+            const progress = st && st.total ? `${st.progress}/${st.total}` : "";
+            if (subEl) subEl.textContent = `Geo wird berechnet… ${progress}`;
+            setTimeout(loadGeo, 5000);
+            return;
+        }
+
+        if (!r.ok) {
+            if (subEl) subEl.textContent = "Geo-Daten nicht verfügbar";
+            return;
+        }
+        const j = await r.json();
+        // V2: response is {space: geo_data}
+        const spaceKey = Object.keys(j).find(k => j[k] && typeof j[k] === "object" && j[k].map_points);
+        const geo = spaceKey ? j[spaceKey] : j;
+        if (geo && geo.map_points) {
+            renderMap(geo);
+            renderGeoCharts(geo);
+        } else {
+            if (subEl) subEl.textContent = "Keine Geo-Daten vorhanden";
+        }
+    } catch(e) {
+        if (subEl) subEl.textContent = "Geo-Daten nicht verfügbar";
+    }
+}
+
+function renderMap(geo) {
+    const points = geo.map_points || [];
+    document.getElementById("map-sub").textContent =
+        `${geo.total_gps_photos?.toLocaleString("de") || 0} Fotos mit GPS · ${geo.cluster_count || 0} Orte · ${Object.keys(geo.country_counts||{}).length} Länder`;
+
+    if (!leafletMap) {
+        leafletMap = L.map("map", { zoomControl: true }).setView([48, 14], 4);
+        L.tileLayer(
+            'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+            {
+                attribution: '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · Kacheln: FOSSGIS e.V.',
+                maxZoom: 19,
+            }
+        ).addTo(leafletMap);
+    }
+
+    // Dots layer
+    if (mapDotLayer) leafletMap.removeLayer(mapDotLayer);
+    const maxCount = Math.max(...points.map(p => p.count), 1);
+    const dotMarkers = points.map(p => {
+        const ratio  = Math.sqrt(p.count / maxCount);
+        const radius = 4 + ratio * 18;
+        return L.circleMarker([p.lat, p.lon], {
+            radius, color: "#2E75B6", fillColor: `rgba(46,117,182,${0.4+ratio*0.5})`,
+            fillOpacity: 0.75, weight: 1,
+        }).bindPopup(`<b>${p.city || p.country || "Unbekannt"}</b><br>${p.count} Fotos`);
+    });
+    mapDotLayer = L.layerGroup(dotMarkers);
+
+    // Heat layer
+    if (mapHeatLayer) leafletMap.removeLayer(mapHeatLayer);
+    const heatData = points.map(p => [p.lat, p.lon, p.count]);
+    mapHeatLayer = L.heatLayer(heatData, {
+        radius: 25, blur: 20, maxZoom: 10,
+        gradient: { 0.2: "#2E75B6", 0.5: "#f0c040", 0.8: "#e65100", 1.0: "#c62828" }
+    });
+
+    setMapMode(mapMode);
+}
+
+function setMapMode(mode) {
+    mapMode = mode;
+    document.getElementById("btn-map-dots").classList.toggle("active", mode === "dots");
+    document.getElementById("btn-map-heat").classList.toggle("active", mode === "heat");
+
+    if (!leafletMap) return;
+    if (mapDotLayer)  leafletMap.removeLayer(mapDotLayer);
+    if (mapHeatLayer) leafletMap.removeLayer(mapHeatLayer);
+
+    if (mode === "dots" && mapDotLayer)  mapDotLayer.addTo(leafletMap);
+    if (mode === "heat" && mapHeatLayer) mapHeatLayer.addTo(leafletMap);
+}
+
+const COUNTRY_PALETTE = [
+    "#2E75B6","#e65100","#4caf50","#B8860B","#7b1fa2",
+    "#00838f","#c62828","#558b2f","#1565c0","#6d4c41",
+    "#37474f","#ad1457",
+];
+
+function renderGeoCharts(geo) {
+    document.getElementById("geo-charts").style.display = "block";
+
+    const cc      = geo.country_counts || {};
+    const sorted  = Object.entries(cc).sort((a,b) => b[1]-a[1]);
+    const total   = sorted.reduce((s,[,v]) => s+v, 0);
+
+    // Top 8 + Sonstige
+    const top     = sorted.slice(0, 8);
+    const rest    = sorted.slice(8);
+    const restSum = rest.reduce((s,[,v]) => s+v, 0);
+    if (restSum > 0) top.push(["Sonstige", restSum]);
+
+    const clabels = top.map(e => e[0]);
+    const ccounts = top.map(e => e[1]);
+
+    const ctx1 = document.getElementById("c-country").getContext("2d");
+    if(chartCountry) chartCountry.destroy();
+    chartCountry = new Chart(ctx1, {
+        type: "doughnut",
+        data: { labels: clabels, datasets: [{
+            data: ccounts,
+            backgroundColor: COUNTRY_PALETTE,
+            borderColor: cssVar("--surface") || "#fff", borderWidth: 2, hoverOffset: 6,
+        }]},
+        options: {
+            responsive: true, maintainAspectRatio: false, cutout: "60%",
+            plugins: { legend: {display:false}, tooltip: { callbacks: {
+                label: c => ` ${c.parsed.toLocaleString("de")} (${Math.round(c.parsed/total*100)}%)`
+            }}}
+        }
+    });
+    document.getElementById("country-legend").innerHTML = clabels.map((c,i) => {
+        const pct = Math.round(ccounts[i]/total*100);
+        return `<div style="display:flex;align-items:center;gap:6px">
+            <div style="width:11px;height:11px;border-radius:50%;background:${COUNTRY_PALETTE[i]};flex-shrink:0"></div>
+            <span style="flex:1">${c}</span>
+            <span style="color:var(--muted);font-size:11px">${ccounts[i].toLocaleString("de")} · ${pct}%</span>
+        </div>`;
+    }).join("");
+}
+
+// ── Chart: Tageszeit ──────────────────────────────────────────
+function renderChartHour(data) {
+    const hc  = data.hour_counts || {};
+    // hour_counts kommt aus globalem Cache – falls nicht vorhanden, aus photos_per_year aufbauen
+    const hours = Array.from({length:24}, (_,i) => hc[i] || hc[String(i)] || 0);
+    const ctx   = document.getElementById("c-hour").getContext("2d");
+    if(chartHour) chartHour.destroy();
+
+    const colors = hours.map((_,i) => {
+        if (i >= 6  && i < 12) return "#f9a82599";  // Morgen: gold
+        if (i >= 12 && i < 18) return "#2E75B699";  // Mittag: blau
+        if (i >= 18 && i < 22) return "#e6510099";  // Abend: orange
+        return "#1e3a5f99";                          // Nacht: navy
+    });
+
+    chartHour = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: Array.from({length:24}, (_,i) => `${i}h`),
+            datasets: [{ data: hours, backgroundColor: colors, borderRadius: 3 }]
+        },
+        options: _barOpts("Fotos"),
+    });
+}
+
+// ── Tabelle: Speicher pro Jahr ────────────────────────────────
+function renderChartStorageYear(data) {
+    const smb  = data.total_size_mb_per_year || {};
+    const ppy  = data.photos_per_year || {};
+    const years = Object.keys(smb).map(Number).sort((a,b) => b-a);
+    if (!years.length) return;
+
+    const rows = years.map(y => {
+        const gb     = smb[y] >= 1024 ? (smb[y]/1024).toFixed(2)+" GB" : smb[y].toFixed(0)+" MB";
+        const photos = (ppy[y] || 0).toLocaleString("de");
+        return `<tr>
+            <td class="col-count">${y}</td>
+            <td>${photos}</td>
+            <td>${gb}</td>
+        </tr>`;
+    }).join("");
+
+    document.getElementById("storage-year-table").innerHTML = `
+        <table class="stats-table">
+            <thead><tr>
+                <th>Jahr</th><th>Fotos</th><th>Gesamt</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+        </table>`;
+}
+
+// ── Tabelle: Top Alben ────────────────────────────────────────
+function renderAlbumList(data) {
+    const albums = (data.albums_summary || []).slice(0, 20);
+    if (!albums.length) return;
+    const maxCount = albums[0].photo_count;
+
+    const rows = albums.map((a, i) => {
+        const pct   = maxCount > 0 ? Math.round(a.photo_count / maxCount * 100) : 0;
+        const gb    = a.total_size_mb >= 1024
+            ? (a.total_size_mb / 1024).toFixed(2) + " GB"
+            : a.total_size_mb.toFixed(0) + " MB";
+        return `<tr>
+            <td class="col-rank col-muted">${i+1}</td>
+            <td class="col-name" title="${a.name}">${a.name}</td>
+            <td class="col-bar"><div class="tbl-bar-wrap"><div class="tbl-bar" style="width:${pct}%"></div></div></td>
+            <td class="col-count">${a.photo_count.toLocaleString("de")}</td>
+            <td>${gb}</td>
+        </tr>`;
+    }).join("");
+
+    document.getElementById("album-list").innerHTML = `
+        <table class="stats-table">
+            <thead><tr>
+                <th></th><th class="col-name">Album</th>
+                <th class="col-bar"></th>
+                <th>Fotos</th><th>Gesamt</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+        </table>`;
+}
+
+// ── Patch renderAll to include hour + geo ─────────────────────
+const _origRenderAll = renderAll;
+// Override renderAll to also trigger hour chart and geo load
+function renderAll(data) {
+    statsData = data;
+    showOverlay(false);
+    updateSummary(data);
+    renderHeatmap(data);
+    renderChartYear(data);
+    renderChartMonth(data);
+    renderChartSeason(data);
+    renderChartWeekday(data);
+    renderChartDevice(data);
+    renderChartGps(data);
+    renderChartSize(data);
+    renderChartHour(data);
+    renderChartStorageYear(data);
+    renderAlbumList(data);
+    loadGeo();
+}
+
+// ── Start ─────────────────────────────────────────────────────
+init();
+</script>
+<script>
+// ============================================================
+//  MPD Stats – Text-Statistiken  (additiver Block)
+// ============================================================
+
+let _chartTextYear  = null;
+let _chartTextStyle = null;
+let _textData       = null;
+
+const TEXT_STYLE_LABELS = {
+    default: "Standard",
+    note   : "Notiz",
+    info   : "Info",
+    quote  : "Zitat",
+    hidden : "Versteckt",
+};
+const TEXT_STYLE_COLORS = {
+    default: "#2E75B6",
+    note   : "#f0c040",
+    info   : "#4caf50",
+    quote  : "#e65100",
+    hidden : "#888",
+};
+
+/* ── Laden ────────────────────────────────────────────────── */
+
+async function loadTextStats(space) {
+    space = space || currentSpace;
+    try {
+        const res  = await fetch(`${location.origin}/api/stats/text?space=${encodeURIComponent(space)}`);
+        if (res.status === 202) {
+            setTimeout(() => loadTextStats(space), 2500);
+            return;
+        }
+        if (!res.ok) return;
+        const json = await res.json();
+        // V2: response is {space: text_data}
+        const spaceKey = Object.keys(json).find(k => json[k] && typeof json[k] === "object" && json[k].total_text_elements !== undefined);
+        const data = spaceKey ? json[spaceKey] : json;
+        if (!data || data.total_text_elements === undefined) return;
+        _textData = data;
+        renderTextStats(_textData);
+    } catch (e) {
+        console.warn("Text-Stats Fehler:", e);
+    }
+}
+
+/* ── Rendern ──────────────────────────────────────────────── */
+
+function renderTextStats(d) {
+    if (!d) return;
+
+    // Cards einblenden
+    ["text-summary-card","text-year-card","text-grid-card","text-score-card"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = "";
+    });
+
+    renderTextPills(d);
+    renderTextYearChart(d);
+    renderTextStyleChart(d);
+    renderTextTopTable(d);
+    renderTextScoreTable(d);
+}
+
+/* ── Summary Pills ────────────────────────────────────────── */
+
+function renderTextPills(d) {
+    const container = document.getElementById("text-pills");
+    if (!container) return;
+    const fmt = n => n.toLocaleString("de-DE");
+    container.innerHTML = `
+        <div class="sum-pill"><div class="val" style="color:var(--gold-lt)">${fmt(d.total_text_elements)}</div><div class="lbl">Texte</div></div>
+        <div class="sum-pill"><div class="val" style="color:var(--gold-lt)">${fmt(d.total_words)}</div><div class="lbl">Wörter</div></div>
+        <div class="sum-pill"><div class="val" style="color:var(--gold-lt)">${fmt(d.total_chars)}</div><div class="lbl">Zeichen</div></div>
+        <div class="sum-pill"><div class="val" style="color:var(--gold-lt)">${fmt(d.total_albums_with_text || 0)}</div><div class="lbl">Alben m. Text</div></div>
+    `;
+}
+
+/* ── Schreibaktivität pro Jahr ────────────────────────────── */
+
+function renderTextYearChart(d) {
+    const ctx = document.getElementById("c-text-year");
+    if (!ctx) return;
+
+    const years  = Object.keys(d.per_year).filter(y => y !== "0").sort();
+    const words  = years.map(y => d.per_year[y].words);
+    const elems  = years.map(y => d.per_year[y].elements);
+
+    if (_chartTextYear) { _chartTextYear.destroy(); _chartTextYear = null; }
+
+    const gridClr = cssVar("--border") || "#333";
+    const tickClr = cssVar("--muted")  || "#888";
+
+    _chartTextYear = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: years,
+            datasets: [{
+                label    : "Wörter",
+                data     : words,
+                backgroundColor: "rgba(200,146,42,0.75)",
+                borderColor    : "#c8922a",
+                borderWidth    : 1,
+                borderRadius   : 3,
+                yAxisID        : "y",
+            }, {
+                label    : "Textelemente",
+                data     : elems,
+                type     : "line",
+                borderColor    : "#4F81BD",
+                backgroundColor: "rgba(78,129,189,0.15)",
+                borderWidth    : 2,
+                pointRadius    : 3,
+                pointBackgroundColor: "#4F81BD",
+                tension        : 0.3,
+                fill           : true,
+                yAxisID        : "y2",
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+                legend: { labels: { color: tickClr, font: { size: 11 } } },
+                tooltip: { callbacks: {
+                    label: ctx => {
+                        const v = ctx.raw.toLocaleString("de-DE");
+                        return ` ${ctx.dataset.label}: ${v}`;
+                    }
+                }}
+            },
+            scales: {
+                x  : { ticks: { color: tickClr, font: { size: 10 } }, grid: { color: gridClr } },
+                y  : { ticks: { color: tickClr, font: { size: 10 } }, grid: { color: gridClr }, title: { display: true, text: "Wörter", color: tickClr, font: { size: 10 } } },
+                y2 : { position: "right", ticks: { color: tickClr, font: { size: 10 } }, grid: { drawOnChartArea: false }, title: { display: true, text: "Texte", color: tickClr, font: { size: 10 } } },
+            }
+        }
+    });
+}
+
+/* ── Stil-Donut ───────────────────────────────────────────── */
+
+function renderTextStyleChart(d) {
+    const ctx = document.getElementById("c-text-style");
+    if (!ctx) return;
+
+    const sc     = d.style_counts || {};
+    const styles = Object.keys(TEXT_STYLE_LABELS).filter(s => (sc[s] || 0) > 0);
+    const vals   = styles.map(s => sc[s] || 0);
+    const colors = styles.map(s => TEXT_STYLE_COLORS[s]);
+    const labels = styles.map(s => TEXT_STYLE_LABELS[s]);
+
+    if (_chartTextStyle) { _chartTextStyle.destroy(); _chartTextStyle = null; }
+
+    _chartTextStyle = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+            labels,
+            datasets: [{ data: vals, backgroundColor: colors, borderColor: cssVar("--surface") || "#1a1a1a", borderWidth: 2, hoverOffset: 6 }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    // Legende
+    const legend = document.getElementById("text-style-legend");
+    if (legend) {
+        legend.innerHTML = styles.map((s, i) => `
+            <div style="display:flex;align-items:center;gap:6px">
+                <span style="width:10px;height:10px;border-radius:50%;background:${colors[i]};flex-shrink:0"></span>
+                <span style="color:var(--muted)">${labels[i]}</span>
+                <span style="margin-left:auto;font-weight:600">${vals[i].toLocaleString("de-DE")}</span>
+            </div>`).join("");
+    }
+}
+
+/* ── Top Alben nach Textmenge ─────────────────────────────── */
+
+function renderTextTopTable(d) {
+    const container = document.getElementById("text-top-table");
+    if (!container) return;
+
+    const rows = (d.top_by_text || []).slice(0, 10);
+    if (!rows.length) { container.innerHTML = "<p style='padding:12px;color:var(--muted)'>Keine Daten</p>"; return; }
+
+    const maxWords = Math.max(...rows.map(r => r.words), 1);
+
+    container.innerHTML = `
+        <table class="stats-table">
+            <thead><tr>
+                <th class="col-rank">#</th>
+                <th class="col-name">Album</th>
+                <th style="text-align:right">Texte</th>
+                <th style="text-align:right">Wörter</th>
+                <th class="col-bar">Anteil</th>
+            </tr></thead>
+            <tbody>${rows.map((r, i) => `
+                <tr>
+                    <td class="col-rank">${i + 1}</td>
+                    <td class="col-name" title="${escHtmlStats(r.title)}">${escHtmlStats(r.title)} <span style="color:var(--muted);font-size:10px">${r.year}</span></td>
+                    <td class="col-count" style="text-align:right">${r.elements}</td>
+                    <td class="col-muted" style="text-align:right">${r.words.toLocaleString("de-DE")}</td>
+                    <td class="col-bar"><div style="background:var(--surface-alt);border-radius:3px;height:6px;overflow:hidden"><div style="background:#c8922a;height:100%;width:${Math.round(r.words / maxWords * 100)}%"></div></div></td>
+                </tr>`).join("")}
+            </tbody>
+        </table>`;
+}
+
+/* ── Tagebuch-Score ───────────────────────────────────────── */
+
+function renderTextScoreTable(d) {
+    const container = document.getElementById("text-score-table");
+    if (!container) return;
+
+    const rows = (d.top_by_score || []).slice(0, 10);
+    if (!rows.length) { container.innerHTML = "<p style='padding:12px;color:var(--muted)'>Keine Daten (min. 5 Fotos)</p>"; return; }
+
+    container.innerHTML = `
+        <table class="stats-table">
+            <thead><tr>
+                <th class="col-rank">#</th>
+                <th class="col-name">Album</th>
+                <th style="text-align:right">Score</th>
+                <th style="text-align:right">Texte</th>
+                <th style="text-align:right">Fotos</th>
+            </tr></thead>
+            <tbody>${rows.map((r, i) => `
+                <tr>
+                    <td class="col-rank">${i + 1}</td>
+                    <td class="col-name" title="${escHtmlStats(r.title)}">${escHtmlStats(r.title)} <span style="color:var(--muted);font-size:10px">${r.year}</span></td>
+                    <td class="col-count" style="text-align:right;color:#c8922a">${r.score.toFixed(2)}</td>
+                    <td class="col-muted" style="text-align:right">${r.elements}</td>
+                    <td class="col-muted" style="text-align:right">${r.photos}</td>
+                </tr>`).join("")}
+            </tbody>
+        </table>`;
+}
+
+/* ── Util ─────────────────────────────────────────────────── */
+
+function escHtmlStats(s) {
+    return String(s || "")
+        .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+/* ── Space-Wechsel mithören ───────────────────────────────── */
+
+const _origSetSpace = window.setSpace;
+window.setSpace = function(sp) {
+    _origSetSpace(sp);
+    loadTextStats(sp);
+};
+
+/* ── Start ────────────────────────────────────────────────── */
+
+loadTextStats();
+</script>
+<script src="/js/theme.js?v=3"></script>
+</body>
+</html>

@@ -117,8 +117,8 @@ async function dlUnscanned() {
 
 // Offene Touren im Durchlauf (docs/specs/TOURS.md §4.4): GPX in einem
 // Jahresordner, die noch kein Album benutzt. Die Foto-Zeitachse kennt keine
-// GPX, darum ein eigener Abschnitt. Tours ist ein Plus-Modul — fehlt es,
-// antwortet /api/tours mit 403/404, und der Abschnitt bleibt unsichtbar.
+// GPX, darum ein eigener Abschnitt. Tours ist ein Modul je Konto — ist es
+// gesperrt, antwortet /api/tours mit 403, und der Abschnitt bleibt unsichtbar.
 // Nur Familienbestand (dort liegen die Touren), nur mit Kuratorrecht.
 async function dlTours() {
     const box = document.getElementById('dl-tours');

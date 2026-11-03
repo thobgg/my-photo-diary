@@ -3,7 +3,7 @@ core/scheduler.py — die eine Scheduler-Instanz des Kerns
 =========================================================
 Wired up by main.py at startup. APScheduler, im selben FastAPI-Prozess.
 
-Kern-Jobs (laufen immer, auch ohne ein einziges Plus-Modul):
+Kern-Jobs (laufen immer; Module haengen ihre eigenen per add_job() an):
   - Upload-Tages-Digest und Kuratier-Wochenbericht (core/notify_jobs.py)
   - Aufräumen nach den Verfallsregeln (core/retention.py)
   - Rettungskopie ausserhalb des Datenordners, nachts und einmal beim
@@ -37,7 +37,17 @@ def start_scheduler() -> AsyncIOScheduler:
     import config as _config
     from core import notify_jobs
 
-    _scheduler = AsyncIOScheduler()
+    # Spielraum fuer verspaetete Laeufe (13.10.2026). APScheduler gibt einem
+    # Job per Vorgabe nur EINE Sekunde: Ist der Event-Loop zur Startzeit
+    # belegt (ein synchroner Scan, ein anderer Job), faellt der Lauf still
+    # aus — es bleibt nur eine Warnzeile „was missed by". Seit 29.09. kam
+    # die Memories-Meldung um 06:30 nicht mehr an; ein Kandidat ist genau
+    # das. Eine Stunde Spielraum, und verpasste Laeufe werden zu EINEM
+    # zusammengefasst statt nachgeholt.
+    _scheduler = AsyncIOScheduler(job_defaults={
+        "misfire_grace_time": 3600,
+        "coalesce": True,
+    })
 
     # Benachrichtigungs-Erzeuger (Startpaket 09/2026).
     _scheduler.add_job(
@@ -53,17 +63,6 @@ def start_scheduler() -> AsyncIOScheduler:
                               hour=notify_jobs.CURATION_HOUR, minute=0),
         id      = "notify_curation_report",
         name    = "Kuratier-Wochenbericht",
-        replace_existing = True,
-    )
-
-    # Lizenz-Warnung (24.09.2026). Morgens um 09:00, nicht nachts: Eine
-    # Meldung, die um drei Uhr früh entsteht, erreicht das Handy erst beim
-    # Aufwachen — und sie ist eine Aufforderung zu handeln, kein Protokoll.
-    _scheduler.add_job(
-        func    = notify_jobs.run_license_check,
-        trigger = CronTrigger(hour=9, minute=0),
-        id      = "license_check",
-        name    = "Lizenz: Ablauf und Karenz",
         replace_existing = True,
     )
 
@@ -108,7 +107,7 @@ def start_scheduler() -> AsyncIOScheduler:
 
     _scheduler.start()
     log.info("Scheduler started (Upload-Digest %02d:00, Kuratier-Bericht %s %02d:00, "
-             "Aufräumen %02d:%02d, Rettungskopie %02d:%02d, Lizenz 09:00)",
+             "Aufräumen %02d:%02d, Rettungskopie %02d:%02d)",
              notify_jobs.DIGEST_HOUR, notify_jobs.CURATION_DOW,
              notify_jobs.CURATION_HOUR, _config.RETENTION_HOUR,
              _config.RETENTION_MINUTE, _config.KEEP_HOUR, _config.KEEP_MINUTE)

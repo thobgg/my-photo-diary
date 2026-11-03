@@ -71,12 +71,6 @@ def _settings_response(is_admin: bool) -> dict:
         except Exception:
             data["smtp_source"]     = "none"
             data["smtp_configured"] = False
-        # MPD Plus: Lizenzstand fuer den Abschnitt im Einstellungsdialog
-        try:
-            from core import license as _license
-            data["license"] = _license.license_info()
-        except Exception:
-            data["license"] = {"valid": False, "enforced": False, "modules": []}
     return data
 
 
@@ -230,34 +224,6 @@ async def connect_qr(request: Request, remote: int = 0):
     svg = qr_min.svg(ziel, module=8, quiet=4, title=url)
     return Response(content=svg, media_type="image/svg+xml",
                     headers={"Cache-Control": "no-store"})
-
-
-@router.post("/api/settings/license")
-async def install_license(request: Request, data: dict):
-    """MPD Plus (09.09.2026): Lizenztext einspielen — der Weg fuer Kaeufer
-    ohne Shell. Admin-only. Body {"text": "<Inhalt der Lizenzdatei>"}.
-    Ungueltig → 400 mit Grund, die vorhandene Datei bleibt."""
-    session = require_session(request)
-    if session.role != "admin":
-        raise HTTPException(403, _t("settings_be.admin_only", request))
-    text = data.get("text") if isinstance(data, dict) else None
-    if not isinstance(text, str) or not text.strip():
-        raise HTTPException(400, _t("settings_be.license_empty", request))
-    from core import license as _license
-    try:
-        return _license.install(text.strip())
-    except ValueError as e:
-        raise HTTPException(400, _t("settings_be.license_invalid", request, {"msg": str(e)}))
-
-
-@router.delete("/api/settings/license")
-async def remove_license(request: Request):
-    """Lizenz entfernen — Plus faellt weg, Basis bleibt. Admin-only."""
-    session = require_session(request)
-    if session.role != "admin":
-        raise HTTPException(403, _t("settings_be.admin_only", request))
-    from core import license as _license
-    return _license.remove()
 
 
 @router.get("/admin/handbook")

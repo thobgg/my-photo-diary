@@ -4,7 +4,7 @@ core/keep.py — Rettungskopie ausserhalb des Datenordners.
 Spec: docs/specs/DATENMITNAHME.md
 
 Beim Deinstallieren entfernt der Docker-Worker `docker/MPD/data` restlos —
-Konten, Standortverlauf, Lizenz und ausgerechnet auch die nächtlichen
+Konten, Standortverlauf und ausgerechnet auch die nächtlichen
 Album-Sicherungen, die darin liegen. Das trifft beide Anlässe gleich hart:
 den Abschied ebenso wie das „kurz deinstallieren, gleich wieder drauf",
 bei dem ohnehin niemand an Sicherungen denkt.
@@ -56,14 +56,7 @@ from typing import Dict, List, Optional
 
 import config
 from core.retention import prune_dir
-
-# Trails ist ein Plus-Modul und darf fehlen (19.09.2026). Ohne es gibt es
-# keinen Standortverlauf zu retten — die Geheimnisse und die
-# Album-Sicherungen rettet die Kopie trotzdem.
-try:
-    from core import trails_store
-except ImportError:
-    trails_store = None
+from core import trails_store
 
 logger = logging.getLogger(__name__)
 
@@ -71,8 +64,7 @@ logger = logging.getLogger(__name__)
 # Schlüssel (MapTiler, Anthropic, SMTP) muss man bei Dritten neu besorgen —
 # Konten dagegen legt der Assistent neu an. Deshalb gehören sie mit, obwohl
 # es nur Kilobyte sind.
-_SECRET_FILES = ("users.json", "mpd-settings.json", "mpd.env.local",
-                 "mpd-license.json")
+_SECRET_FILES = ("users.json", "mpd-settings.json", "mpd.env.local")
 
 _README = """\
 Rettungskopie von My Photo Diary
@@ -165,7 +157,7 @@ def _snapshot_frisch(d: Path) -> bool:
 def _keep_trails(user: str, base: Path) -> Dict[str, int]:
     """Standortverlauf einer Person in ihren eigenen Ordner."""
     out = {"snapshot": 0, "monate": 0, "bytes": 0}
-    if trails_store is None or not trails_store.has_store(user):
+    if not trails_store.has_store(user):
         return out
     d = _keep_dir(base)
     if d is None:

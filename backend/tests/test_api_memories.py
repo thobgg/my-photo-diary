@@ -253,3 +253,48 @@ def test_merge_year_blocks_reihum():
     # Einzelner oder leerer Scan: unveraendert
     assert merge_year_blocks(a, []) is a
     assert merge_year_blocks([], []) == []
+
+
+def test_morgenmeldung_kommt_auch_wenn_eigener_bestand_scheitert(users_file, monkeypatch):
+    """13.10.2026: Seit Scope both Vorgabe ist (26.09.), scannt der
+    Morgen-Job je Nutzer auch den eigenen Bestand. Scheiterte das, bekam
+    der Nutzer GAR KEINE Meldung — auch nicht die der Familienalben, die er
+    vorher bekam. Jetzt: Familienmeldung trotzdem, Fehler im Log."""
+    import asyncio
+    from core import notifydb, settings as _settings
+    from diary_memories import scanner, scheduler as job
+    from tests.conftest import ADMIN, VIEWER
+    import config
+
+    block = {"year": 2020, "years_ago": 6, "photos": [{"filename": "a.jpg"}], "total": 1}
+
+    def fake_scan(*, photo_base, target_date, current_year, url_space="shared", **_):
+        if url_space == "personal":
+            raise OSError("Ordner nicht lesbar")
+        return [dict(block)]
+
+    gesendet = []
+    monkeypatch.setattr(scanner, "scan", fake_scan)
+    monkeypatch.setattr(notifydb, "notify_many",
+                        lambda **kw: gesendet.append((kw["recipients"], kw["payload"]["photos"])))
+    real_get = _settings.get
+    monkeypatch.setattr(_settings, "get",
+                        lambda k, *a: True if k == "memories_push_enabled" else real_get(k, *a))
+
+    asyncio.run(job._run_daily_job(config.PHOTO_PATH_SHARED))
+
+    empfaenger = {r for rs, _ in gesendet for r in rs}
+    assert {ADMIN[0], VIEWER[0]} <= empfaenger, gesendet
+    assert all(n == 1 for _, n in gesendet)
+
+
+def test_scheduler_laesst_verspaetete_laeufe_nicht_still_ausfallen(_app):
+    """APScheduler-Vorgabe ist 1 s Spielraum — ein belegter Event-Loop um
+    06:30:00 liess die Memories-Meldung still ausfallen."""
+    from core import scheduler as sch
+    s = sch._scheduler
+    assert s is not None, "Scheduler laeuft in der Test-App"
+    job = s.get_job("diary_memories_daily")
+    assert job is not None
+    assert job.misfire_grace_time >= 600 and job.coalesce is True
+

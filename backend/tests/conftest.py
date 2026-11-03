@@ -23,7 +23,6 @@ config.THUMB_CACHE_DIR   = _TMP / "thumb-cache"
 config.USERS_JSON_PATH   = _TMP / "users.json"
 config.SESSION_DB_PATH   = _TMP / "mpd.sqlite"
 config.NOTIFY_DB_PATH    = _TMP / "mpd-notify.sqlite"
-config.LICENSE_FILE_PATH = _TMP / "mpd-license.json"
 config.TRAILS_DIR        = _TMP / "trails"
 config.GEOCODE_URL       = ""   # Startlauf der Ortsnamen darf nie ins Netz (test_trails_places setzt es selbst)
 config.IMPORT_DIR        = _TMP / "import"
@@ -133,17 +132,3 @@ def personal_album(client, login):
     return folder
 
 
-@pytest.fixture
-def alle_module_installiert(monkeypatch):
-    """Freischalt- und Lizenzlogik unabhaengig davon pruefen, welche
-    Plus-Dateien mitgeliefert sind (19.09.2026: der oeffentliche Kern
-    kommt ohne). user_modules() schneidet seither mit installed_modules();
-    diese Tests pruefen die Logik DARUEBER und tun so, als laege alles da."""
-    from routers import deps
-    monkeypatch.setattr(deps, "_INSTALLED", deps.MODULE_KEYS)
-
-
-def modul_da(name: str) -> bool:
-    """Liegt das Plus-Modul (Router-Datei) in dieser Installation?"""
-    import importlib.util
-    return importlib.util.find_spec(f"routers.{name}") is not None

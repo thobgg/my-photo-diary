@@ -12,17 +12,14 @@ ROOT="$(cd "${HERE}/.." && pwd)"
 # gitignored — in einer CI mit flachem Checkout fehlt sie oder ist falsch (der Server-Chat
 # baute so ein "3.0.1"). Deshalb hier selbst rechnen und die Datei nur als Gegenprobe nehmen.
 #
-# Ausgabe (19.09.2026): Liegt .mpd-core-export im Baum, ist das der oeffentliche Kern
-# (scripts/export-core.sh im privaten Repo). Dann heisst das Paket "Core", und die Version
-# kommt aus jener Datei — der Kern hat keine Historie, gezaehlt wuerde dort Unsinn. Die
-# Paket-ID bleibt in beiden Ausgaben "MPD": Core und Plus ersetzen einander beim Einspielen,
-# statt nebeneinander um Port und docker/MPD/data zu streiten.
+# Liegt .mpd-core-export im Baum, ist das der Export des oeffentlichen Repos
+# (scripts/export-core.sh im privaten Repo): ohne Git-Historie, die Version steht in jener
+# Datei. Bis zum 03.11.2026 hiess das Paket dann "Core" (Ausgabe ohne die Plus-Module); seit
+# alles frei ist, entsteht aus beiden Baeumen dasselbe Paket "My Photo Diary".
 if [ -f "${ROOT}/.mpd-core-export" ]; then
-  EDITION="core"
   APPVER="$(sed -n 's/^version=//p' "${ROOT}/.mpd-core-export")"
   [ -n "${APPVER}" ] || { echo "✗ .mpd-core-export ohne version= — Abbruch."; exit 1; }
 else
-  EDITION="full"
   PRODUCT="$(tr -d '[:space:]' < "${ROOT}/backend/product_version.txt" 2>/dev/null || echo 3.0)"
   COUNT="$(git -C "${ROOT}" rev-list --count HEAD 2>/dev/null || echo 0)"
   APPVER="${PRODUCT}.${COUNT}"
@@ -37,23 +34,8 @@ VERSION="${APPVER}-${BUILD}"
 DIST="${HERE}/dist"
 STAGE="${DIST}/stage"
 PKG="${DIST}/pkg"
-if [ "${EDITION}" = "core" ]; then
-  OUT="${DIST}/MPD-Core-${VERSION}.spk"
-  DISPLAYNAME="My Photo Diary Core"
-  # Im Kern liegt kein Plus-Modul; eine Lizenzpruefung haette nichts zu
-  # pruefen und wuerde nur den Abschnitt "MPD Plus" im Einstellungsdialog
-  # scharf machen.
-  LICENSE_ENFORCE=0
-else
-  OUT="${DIST}/MPD-${VERSION}.spk"
-  DISPLAYNAME="My Photo Diary"
-  # Das Plus-Paket prueft die Lizenz (24.09.2026). Das gilt auch fuer
-  # die eigene Installation des Entwicklers — wer sein eigener erster Kunde ist,
-  # merkt Fehler in der Freischaltung vor dem Kunden. Notausgang ohne
-  # neues Paket: MPD_LICENSE_ENFORCE=0 in /data/mpd.env.local, dann
-  # Paket stoppen und starten (spaetere Zeile gewinnt in config.py).
-  LICENSE_ENFORCE=1
-fi
+OUT="${DIST}/MPD-${VERSION}.spk"
+DISPLAYNAME="My Photo Diary"
 
 echo "→ ${DISPLAYNAME} ${VERSION}"
 rm -rf "${STAGE}" "${PKG}"
@@ -116,7 +98,7 @@ cp "${STAGE}/ui/images/mpd_256.png" "${PKG}/PACKAGE_ICON_256.PNG"
 # 3) conf/ — resource enthält {{wizard_…}}-Platzhalter, die DSM beim Installieren füllt
 mkdir -p "${PKG}/conf"
 cp "${HERE}/conf/privilege" "${PKG}/conf/"
-sed -e "s/{{PKG_VERSION}}/${VERSION}/g" -e "s/{{LICENSE_ENFORCE}}/${LICENSE_ENFORCE}/g" \
+sed -e "s/{{PKG_VERSION}}/${VERSION}/g" \
     "${HERE}/conf/resource" > "${PKG}/conf/resource"
 sed -e 's/__LAN_PORT__/8089/g' -e 's/__PORTAL_HTTPS__/8443/g' "${HERE}/package/templates/ui-config.tmpl" > "${STAGE}/ui/config"
 sed -e 's/__LAN_PORT__/8089/g' -e 's/__PORTAL_HTTPS__/8443/g' "${HERE}/package/port_conf/mpd.sc.tmpl" > "${STAGE}/port_conf/mpd.sc"
@@ -146,3 +128,11 @@ sed -e "s/__VERSION__/${VERSION}/" -e "s/__LAN_PORT__/8089/" -e "s/__EXTRACTSIZE
 rm -f "${OUT}"
 tar -cf "${OUT}" -C "${PKG}" INFO PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG package.tgz scripts conf WIZARD_UIFILES
 echo "✓ $(du -h "${OUT}" | cut -f1)  ${OUT}"
+
+# 8) Alte Pakete wegraeumen: in dist/ bleiben die drei neuesten dieser
+#    Ausgabe (13.10.2026 lagen dort 27 Stueck, 77 MB). Zurueck auf eine
+#    aeltere Version geht ueber Git + neu bauen, nicht ueber ein Archiv.
+PREFIX="$(basename "${OUT}" | sed -E 's/-[0-9][0-9.]*-[0-9]+\.spk$//')"
+ls -1t "$(dirname "${OUT}")/${PREFIX}"-[0-9]*.spk 2>/dev/null | tail -n +4 | while read -r alt; do
+  rm -f -- "${alt}"
+done

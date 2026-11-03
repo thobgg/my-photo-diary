@@ -22,29 +22,34 @@ Ergebnis: `spk/dist/MPD-<version>.spk`. Die Version rechnet `build.sh` aus
 ohne Git-Historie bricht der Bau ab. Braucht `rsync`, `tar`, `inkscape` (Icons
 aus `frontend/img/brand/mpd-logo-plain.svg`). Kein spksrc, kein pkgscripts.
 
-**Vorher `docs/OFFEN.md` lesen und abräumen** (siehe `CLAUDE.md`).
+**Vorher `docs/OFFEN.md` lesen und abräumen** (siehe `NOTIZEN.md`, „Neue Version auf die NAS").
 
-### Zwei Ausgaben, eine Paket-ID
+### Ein Paket, aus zwei Bäumen baubar
 
-| | gebaut in | Datei | Paket-Zentrum zeigt | Lizenzprüfung |
-|---|---|---|---|---|
-| **Plus** (Kern + Module) | diesem Repo | `MPD-<version>.spk` | „My Photo Diary“ | `MPD_LICENSE_ENFORCE=1` |
-| **Core** | dem Export (`scripts/export-core.sh`) | `MPD-Core-<version>.spk` | „My Photo Diary Core“ | 0 (es gibt nichts zu prüfen) |
+Das Paket heißt `MPD-<version>.spk`, Paket-ID `MPD`, Anzeigename „My Photo
+Diary“ — egal, ob es aus diesem Repo oder aus dem Export für das
+öffentliche Repo gebaut wird. Im Export gibt es keine Git-Historie; dort
+liest `build.sh` die Version aus `.mpd-core-export`, das
+`scripts/export-core.sh` schreibt.
 
-Den Schalter setzt `build.sh` beim Bau in `conf/resource` ein
-(Platzhalter `{{LICENSE_ENFORCE}}`), er landet über `entry.sh` in der
-`mpd.env`. **Notausgang, auch beim Kunden:**
-`MPD_LICENSE_ENFORCE=0` in `docker/MPD/data/mpd.env.local`, Paket stoppen
-und starten — die spätere Zeile gewinnt.
+*(Vom 19.09. bis zum 03.11.2026 gab es zwei Ausgaben: „My Photo Diary
+Core“ ohne die Plus-Module und das volle Paket mit Lizenzprüfung. Seit
+alles frei ist, ist das Geschichte; ein altes Core-Paket wird vom
+nächsten Update ersetzt und behält die Daten, weil die Paket-ID dieselbe
+blieb.)*
 
-`build.sh` erkennt die Ausgabe an `.mpd-core-export` im Baum; im Kern kommt
-auch die Version aus dieser Datei (dort gibt es keine Historie). Die Paket-ID
-ist in beiden `MPD` — mit Absicht: Die Ausgaben ersetzen einander beim
-Einspielen und behalten die Daten, statt nebeneinander um Port und
-`docker/MPD/data` zu streiten. Welche Ausgabe läuft, zeigt die Fußzeile
-(„· Core“) bzw. `edition` in `/api/version`.
+Aus dem Export bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-core && cd ~/AI-Projects/myphotodiary/mpd-core && bash spk/build.sh`
 
-Core bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-core && cd ~/AI-Projects/myphotodiary/mpd-core && bash spk/build.sh`
+## Verteilen: private Paketquelle
+
+`bash scripts/paketquelle.sh` nach dem Bau (nur im privaten Repo, nicht im
+Kern-Export). Es schreibt `index.json`, Symbole und das neueste Paket per
+SSH nach `docker/MPD/data/paketquelle/` — nur dorthin. MPD liefert den
+Ordner unter `/paketquelle/` aus, aber nur an direkte Anfragen aus dem
+Heimnetz (`backend/routers/paketquelle.py`). Einmal eintragen: Paket-Zentrum
+→ Einstellungen → Paketquellen → `http://<NAS>:8089/paketquelle/index.json`.
+Am 13.10.2026 auf der DS225+ bestätigt: DSM nimmt die `http`-Quelle im
+Heimnetz an, das Update auf `3.0.498` kam als „Aktualisieren" im Paket-Zentrum.
 
 ## Aufbau
 
@@ -52,7 +57,7 @@ Core bauen: `bash scripts/export-core.sh ~/AI-Projects/myphotodiary/mpd-core && 
 |---|---|---|
 | `INFO.in` | `INFO` | Paketmetadaten; `version`, `adminport`, `extractsize` setzt build.sh |
 | `conf/privilege` | `conf/` | `run-as: package` — **kein root** (unsignierte Pakete dürfen das nicht, `SPK.md` §6.1) |
-| `conf/resource` | `conf/` | Docker-Worker (Image-Bau, Container `syno-mpd`, Umgebung aus dem Assistenten, acht Steckplätze), Datenordner, Firewall-Dienst. `conf/resource.full` hält zusätzlich das DSM-Portal — verworfen, `SPK.md` §1 |
+| `conf/resource` | `conf/` | Docker-Worker (Image-Bau, Container `syno-mpd`, Umgebung aus dem Assistenten, acht Steckplätze), Datenordner, Firewall-Dienst. Das DSM-Portal ist verworfen, `SPK.md` §1 |
 | `scripts/common` | `scripts/` | Pfade, Assistenten-Werte (`save_wizard`), Ports, `write_bootstrap_spec`, Steckplätze (`apply_mounts`), Zeitzone, Statusabfrage |
 | `scripts/{pre,post}{inst,uninst,upgrade}`, `start-stop-status` | `scripts/` | DSM-Lebenszyklus; Container starten und stoppen macht der Worker, `prestart` setzt die Steckplatz-Links |
 | `wizard/install_uifile.tmpl.sh` | `WIZARD_UIFILES/{install,upgrade}_uifile{,_ger}.sh` | erzeugt das Assistenten-JSON (Benutzerliste aus `/etc/passwd`), für Installation und Update |
@@ -78,7 +83,7 @@ build.sh beim Bauen in den Build-Kontext `image/`; das Dockerfile bekommt dort
 
 /volume1/docker/MPD/data/               ← im Container /data, NICHT wählbar
 ├── users.json  mpd.sqlite  mpd-notify.sqlite  mpd-notify.sql
-├── mpd-settings.json  mpd-license.json  geo_reverse_cache_v4.json
+├── mpd-settings.json  geo_reverse_cache_v4.json  (mpd-license.json: Altbestand bis 03.11.2026, wird nicht mehr gelesen)
 ├── mpd.env.local       eigene Ergänzungen (MAPTILER_KEY, TZ …) — beim Start gelesen
 ├── trails/             Standorthistorie, eine SQLite je Konto — entsteht nie neu
 ├── import/             Einlieferungsordner (Google-Zeitachse)
@@ -167,7 +172,7 @@ Installation neu entsteht, bekommt seinen Bereich erst nach einem Stopp/Start de
 - Der Container läuft als root (der Worker legt ihn so an). Eingehängt sind nur die
   Foto-Freigabe, die acht Steckplätze, `data` und `target/conf`. Ein Non-root-Container
   scheitert derzeit an den Datei-Eigentümern im Fotobaum.
-- **Eine Speichergrenze setzt das Paket nicht.** Die Empfehlung aus `CLAUDE.md`
+- **Eine Speichergrenze setzt das Paket nicht.** Die Empfehlung aus `NOTIZEN.md`
   (`mem_limit` ~1 GB auf kleineren NAS) ist im Paket nicht umgesetzt. Ob der Worker dafür
   einen Schlüssel kennt, ist ungeprüft — Vorsicht: Undokumentierte Schlüssel haben die
   Installation schon abbrechen lassen (`SPK.md` §6.1).

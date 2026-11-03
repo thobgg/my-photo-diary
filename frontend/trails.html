@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Trails | My Photo Diary</title>
+    <link rel="stylesheet" href="/css/fonts.css">
+    <link rel="stylesheet" href="/css/style.css?v=9">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="/js/mpd-dialog.js?v=3"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text);
+    height: 100vh; height: 100dvh; overflow: hidden;
+    display: flex; flex-direction: column;
+}
+
+/* ── Kopf ── */
+.tr-header {
+    background: var(--navy); color: #fff;
+    padding: 10px 20px; display: flex; align-items: center; gap: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.3); height: 52px; flex-shrink: 0;
+}
+.tr-stand { font-size: 11.5px; opacity: .55; margin-left: auto; white-space: nowrap; }
+
+/* ── Leiste ── */
+.tr-bar {
+    padding: 8px 14px; background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+}
+.tr-btn {
+    background: var(--surface-alt, #222); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: .4rem .7rem; font: inherit; font-size: 13px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: .35rem;
+}
+.tr-btn:hover:not(:disabled) { border-color: var(--blue); }
+.tr-btn:disabled { opacity: .4; cursor: not-allowed; }
+.tr-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.tr-date {
+    font-size: 15px; font-weight: 600; min-width: 12.5rem; text-align: center;
+    cursor: pointer; padding: .3rem .5rem; border-radius: 6px;
+}
+.tr-date:hover { background: var(--surface-alt, #222); }
+.tr-spacer { flex: 1; }
+input[type=date] {
+    background: var(--surface-alt, #222); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: .35rem .5rem;
+    font: inherit; font-size: 13px; color-scheme: dark;
+}
+
+/* ── Aufteilung ── */
+.tr-layout { flex: 1; display: flex; min-height: 0; }
+#map { flex: 1; min-width: 0; background: var(--surface-alt, #222); }
+.tr-panel {
+    width: 340px; flex-shrink: 0; border-left: 1px solid var(--border);
+    background: var(--surface); overflow-y: auto; padding: 14px;
+}
+@media (max-width: 900px) {
+    .tr-layout { flex-direction: column; }
+    .tr-panel { width: auto; border-left: none; border-top: 1px solid var(--border);
+                max-height: 45vh; }
+    #map { min-height: 45vh; }
+}
+
+/* ── Kennzahlen ── */
+.tr-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tr-chip {
+    background: var(--surface-alt, #222); border: 1px solid var(--border);
+    border-radius: 999px; padding: .28rem .7rem; font-size: 12.5px;
+}
+.tr-chip b { color: var(--blue-mid, #4F81BD); font-weight: 600; }
+
+/* ── Listen ── */
+.tr-sec { margin-bottom: 16px; }
+.tr-sec h3 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--text-muted, #888); margin-bottom: 6px; font-weight: 600;
+}
+.tr-row {
+    display: flex; gap: 9px; align-items: baseline;
+    padding: 7px 8px; border-radius: 7px; cursor: pointer;
+    border: 1px solid transparent;
+}
+.tr-row:hover { background: var(--surface-alt, #222); border-color: var(--border); }
+.tr-row .tr-time { font-size: 11.5px; color: var(--text-muted, #888); white-space: nowrap; }
+.tr-row .tr-edit { border: none; background: none; color: var(--muted, #888); cursor: pointer; font-size: 14px; padding: 2px 4px; opacity: 0; border-radius: 4px; }
+.tr-row:hover .tr-edit { opacity: .8; }
+.tr-row .tr-edit:hover { color: var(--text); background: rgba(255,255,255,.08); opacity: 1; }
+@media (hover: none) { .tr-row .tr-edit { opacity: .6; } }
+.tr-name-custom { font-weight: 600; }
+.tr-name-input { width: 100%; font: inherit; font-size: 13.5px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--blue, #2E75B6); background: var(--bg); color: var(--text); }
+.tr-row .tr-name { flex: 1; font-size: 13.5px; min-width: 0;
+                   overflow: hidden; text-overflow: ellipsis; }
+.tr-row .tr-sub  { font-size: 11.5px; color: var(--text-muted, #888); }
+.tr-empty { color: var(--text-muted, #888); font-size: 13px; font-style: italic; padding: 4px 0; }
+
+/* ── Kalender ── */
+.tr-cal-ov {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 1200;
+    display: flex; align-items: center; justify-content: center; padding: 1rem;
+}
+.tr-cal-ov[hidden] { display: none; }
+.tr-cal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px; width: min(380px, 100%);
+    box-shadow: 0 8px 40px rgba(0,0,0,.6);
+}
+.tr-cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.tr-cal-head .m { flex: 1; text-align: center; font-weight: 600; font-size: 14px; }
+.tr-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.tr-grid .wd {
+    font-size: 10.5px; color: var(--text-muted, #888); text-align: center;
+    padding-bottom: 3px;
+}
+.tr-cell {
+    aspect-ratio: 1; border-radius: 5px; border: 1px solid transparent;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; cursor: default; color: var(--text-muted, #777);
+    background: var(--surface-alt, #222);
+}
+.tr-cell.has { cursor: pointer; color: #fff; }
+.tr-cell.has:hover { border-color: var(--blue); }
+.tr-cell.sel { outline: 2px solid var(--gold, #c8922a); outline-offset: -2px; }
+.tr-cell.blank { background: none; }
+
+/* ── Ebenen-Menü ── */
+.tr-layers { position: relative; }
+.tr-layer-menu {
+    position: absolute; top: calc(100% + 4px); right: 0; z-index: 1000;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px; min-width: 170px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.5);
+}
+.tr-layer-menu[hidden] { display: none; }
+.tr-layer-menu button {
+    display: block; width: 100%; text-align: left; background: none;
+    border: none; color: var(--text); font: inherit; font-size: 13px;
+    padding: .4rem .6rem; border-radius: 5px; cursor: pointer;
+}
+.tr-layer-menu button:hover { background: var(--surface-alt, #222); }
+.tr-layer-menu button.active { color: var(--blue-mid, #4F81BD); font-weight: 600; }
+
+/* ── Streifen unter der Karte: Fotos (Tag) · Jahresband (Jahr) · Orte ── */
+.tr-strip {
+    flex-shrink: 0; border-top: 1px solid var(--border);
+    background: var(--surface); padding: 8px 12px;
+    max-height: 34vh; overflow: auto;
+}
+.tr-strip[hidden] { display: none; }
+
+/* Fotostreifen */
+.tr-photos { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tr-photos a {
+    flex: 0 0 auto; width: 78px; height: 78px; border-radius: 6px;
+    overflow: hidden; border: 1px solid var(--border); background: var(--surface-alt, #222);
+}
+.tr-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tr-photos a:hover { border-color: var(--gold, #c8922a); }
+
+/* Jahresband */
+.tr-band { display: flex; flex-direction: column; gap: 2px; }
+.tr-band-row { display: flex; align-items: center; gap: 4px; }
+.tr-band-row .lbl {
+    width: 2.4rem; flex-shrink: 0; font-size: 10.5px;
+    color: var(--text-muted, #888); text-align: right;
+}
+.tr-band-row .cells { display: flex; gap: 2px; flex: 1; }
+.tr-dot {
+    flex: 1 1 0; min-width: 6px; aspect-ratio: 1; max-height: 14px;
+    border-radius: 2px; background: var(--surface-alt, #222);
+}
+.tr-dot.has { cursor: pointer; }
+.tr-dot.has:hover { outline: 1px solid var(--gold, #c8922a); }
+.tr-dot.sel { outline: 2px solid var(--gold, #c8922a); }
+
+/* Orte-Tabelle */
+.tr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tr-table th {
+    text-align: left; font-size: 11px; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--text-muted, #888);
+    padding: 4px 8px; border-bottom: 1px solid var(--border); cursor: pointer;
+    white-space: nowrap;
+}
+.tr-table th:hover { color: var(--blue-mid, #4F81BD); }
+.tr-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.tr-table tbody tr { cursor: pointer; }
+.tr-table tbody tr:hover td { background: var(--surface-alt, #222); }
+.tr-table .num { text-align: right; color: var(--text-muted, #888); white-space: nowrap; }
+
+.tr-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tr-hint { font-size: 12.5px; color: var(--text-muted, #888); font-style: italic; }
+
+.leaflet-container { background: var(--surface-alt, #222); }
+/* Dunkle Karte ohne zweite Kachelquelle: Standardkacheln invertiert und
+   entsättigt. Marker und Wege bleiben unangetastet (nur die Kachel-Ebene). */
+#map.map-dark .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.92) saturate(.75);
+}
+.tr-note { padding: 10px 14px; font-size: 12.5px; color: var(--text-muted, #888); }
+</style>
+</head>
+<body>
+
+<div class="tr-header">
+    <a href="/" class="header-brand" title="Zur Startseite">
+        <span class="header-icon" style="font-size:28px;line-height:1;display:inline-flex;align-items:center;">🧭</span>
+        <div class="header-titles">
+            <span class="header-name">MPD Trails</span>
+            <span class="header-name-short">Trails</span>
+            <span class="header-slogan">where your memories stay yours.</span>
+        </div>
+    </a>
+    <span class="tr-stand" id="tr-stand"></span>
+</div>
+
+<div class="tr-bar">
+    <span id="nav-mode">
+        <button class="tr-btn active" data-mode="day"    onclick="setMode('day')">Tag</button>
+        <button class="tr-btn"        data-mode="year"   onclick="setMode('year')">Jahr</button>
+        <button class="tr-btn"        data-mode="places" onclick="setMode('places')">Orte</button>
+    </span>
+    <span id="nav-day">
+        <button class="tr-btn" id="btn-prev" onclick="stepDay(-1)" title="Tag zurück">‹</button>
+        <span class="tr-date" id="tr-date" onclick="openCal()" title="Kalender öffnen">–</span>
+        <button class="tr-btn" id="btn-next" onclick="stepDay(1)" title="Tag vor">›</button>
+        <button class="tr-btn" onclick="goToday()">Heute</button>
+        <input type="date" id="tr-datepick" onchange="pickDate(this.value)">
+    </span>
+    <span id="nav-year" hidden>
+        <button class="tr-btn" onclick="stepYear(-1)" title="Jahr zurück">‹</button>
+        <span class="tr-date" id="tr-year">–</span>
+        <button class="tr-btn" onclick="stepYear(1)" title="Jahr vor">›</button>
+    </span>
+    <span class="tr-spacer"></span>
+    <button class="tr-btn" id="btn-photos" onclick="togglePhotos()"
+            title="Aufnahmeorte der Fotos einblenden">🖼 Fotos</button>
+    <button class="tr-btn" id="btn-gpx" onclick="exportGpx()" title="Tag als GPX herunterladen">⤓ GPX</button>
+    <span class="tr-layers">
+        <button class="tr-btn" onclick="toggleLayers(event)" title="Kartenebene">▤ Karte</button>
+        <div class="tr-layer-menu" id="tr-layer-menu" hidden></div>
+    </span>
+</div>
+
+<div class="tr-layout">
+    <div class="tr-main">
+        <div id="map"></div>
+        <div class="tr-strip" id="tr-strip" hidden></div>
+    </div>
+    <aside class="tr-panel">
+        <div class="tr-stats" id="tr-stats"></div>
+        <div class="tr-sec" id="sec-visits">
+            <h3>Aufenthalte</h3>
+            <div id="tr-visits"><div class="tr-empty">–</div></div>
+        </div>
+        <div class="tr-sec" id="sec-day">
+            <h3>Wege</h3>
+            <div id="tr-acts"><div class="tr-empty">–</div></div>
+        </div>
+        <div class="tr-sec" id="sec-side" hidden></div>
+    </aside>
+</div>
+
+<div class="tr-cal-ov" id="tr-cal-ov" hidden onclick="if(event.target===this)closeCal()">
+    <div class="tr-cal" role="dialog" aria-modal="true">
+        <div class="tr-cal-head">
+            <button class="tr-btn" onclick="calStep(-1)">‹</button>
+            <span class="m" id="tr-cal-month"></span>
+            <button class="tr-btn" onclick="calStep(1)">›</button>
+            <button class="tr-btn" onclick="closeCal()" aria-label="Schließen">×</button>
+        </div>
+        <div class="tr-grid" id="tr-cal-grid"></div>
+    </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+const API = window.location.origin;
+const TZ  = -new Date().getTimezoneOffset();     // Minuten östlich von UTC
+const GAP = 30 * 60;                             // Lückenschwelle: 30 min — wie
+                                                 // daySegments() in der App, damit
+                                                 // Web und App denselben Weg zeichnen
+let map, layerCtl = {}, dataLayer, photoLayer, sel = todayISO(),
+    calMonth = null, dayData = null, mode = 'day', year = new Date().getFullYear(),
+    photosOn = false, placesCache = null, placesSort = 'n';
+
+/* ── Hilfen ── */
+function todayISO(d) {
+    const x = d || new Date();
+    return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
+}
+function fmtDate(iso) {
+    const [y,m,d] = iso.split('-').map(Number);
+    return new Date(y, m-1, d).toLocaleDateString('de-DE',
+        { weekday:'long', day:'2-digit', month:'long', year:'numeric' });
+}
+function fmtTime(tst, off) {
+    const d = new Date((tst + (off != null ? off*60 : TZ*60)) * 1000);
+    return `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
+}
+function fmtKm(m) { return m >= 1000 ? (m/1000).toFixed(1).replace('.',',')+' km' : Math.round(m)+' m'; }
+function fmtDur(s) {
+    const h = Math.floor(s/3600), mi = Math.round((s%3600)/60);
+    return h ? `${h} h ${String(mi).padStart(2,'0')} min` : `${mi} min`;
+}
+function esc(t) { const e = document.createElement('div'); e.textContent = t == null ? '' : String(t); return e.innerHTML; }
+function hav(a, b) {
+    const R = 6371000, r = Math.PI/180;
+    const dLat = (b.lat-a.lat)*r, dLon = (b.lon-a.lon)*r;
+    const s = Math.sin(dLat/2)**2 +
+              Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLon/2)**2;
+    return 2*R*Math.asin(Math.sqrt(s));
+}
+
+/* Tagesweg in Abschnitte zerlegen: Lücke > 30 min ODER Quellenwechsel
+   trennt. Ohne das zöge die Karte eine Luftlinie quer über den Tag. */
+// Knaeuel raus (08.09.2026): „jetzt muesste man noch den Knaeuel
+// wegkriegen"): Im Stillstand streut GPS um den Aufenthaltsort, und der
+// Tagesweg zeichnet daraus ein Linienknaeuel. Punkte, die zeitlich in
+// einen erkannten Aufenthalt fallen, werden deshalb nicht als Linie
+// gezeichnet — dort steht nur der Marker. Damit der Weg am Marker andockt,
+// ersetzt der Aufenthalt seine Punkte durch je einen Punkt am Ort, beim
+// Kommen und beim Gehen. Reine Darstellung: Rohdaten, Heatmap und Export
+// bleiben unberuehrt. Dieselbe Regel wie in der App.
+function withoutStayScatter(points, visits) {
+    const vs = (visits || []).filter(v => v.lat != null && v.lon != null && v.start_ts && v.end_ts)
+                             .sort((a, b) => a.start_ts - b.start_ts);
+    if (!vs.length) return points;
+    const out = [];
+    let inside = null;
+    for (const p of points) {
+        const v = vs.find(x => p.tst >= x.start_ts && p.tst <= x.end_ts);
+        if (v) {
+            if (inside !== v) {          // Ankunft: ein Punkt am Ort
+                inside = v;
+                out.push({ ...p, lat: v.lat, lon: v.lon, tst: v.start_ts, _stay: true });
+            }
+            continue;
+        }
+        if (inside) {                    // Abfahrt: ein Punkt am Ort
+            out.push({ ...p, lat: inside.lat, lon: inside.lon, tst: inside.end_ts, _stay: true });
+            inside = null;
+        }
+        out.push(p);
+    }
+    return out;
+}
+
+function segments(points) {
+    const out = []; let cur = [];
+    for (let i = 0; i < points.length; i++) {
+        const p = points[i], prev = points[i-1];
+        if (prev && (p.tst - prev.tst > GAP || p.source !== prev.source)) {
+            if (cur.length > 1) out.push(cur);
+            cur = [];
+        }
+        cur.push(p);
+    }
+    if (cur.length > 1) out.push(cur);
+    return out;
+}
+
+/* ── Karte ── */
+/* Alle Quellen SCHLÜSSELFREI und ohne Referer nutzbar (05.09.2026).
+   Carto fiel raus: verlangt inzwischen einen Schlüssel und brennt sonst
+   „API KEY REQUIRED" in jede Kachel. Die OSM-Hauptserver fielen ebenfalls
+   raus: sie verlangen einen Referer, den MPD wegen seiner Referrer-Policy
+   nicht mitschickt — und in geteilten Alben bewusst nie mitschicken wird.
+   Die FOSSGIS-Kacheln (tile.openstreetmap.de) liefern auch ohne. „Dunkel"
+   ist keine eigene Quelle, sondern ein CSS-Filter auf denselben Kacheln. */
+const BASES = {
+    'Standard' : 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+    'Dunkel'   : 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+    'Topo'     : 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    'Satellit' : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+};
+const ATTRS = {
+    'Standard' : '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · Kacheln: FOSSGIS e.V.',
+    'Dunkel'   : '© <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> · Kacheln: FOSSGIS e.V.',
+    'Topo'     : '© <a href="https://opentopomap.org">OpenTopoMap</a> · © OpenStreetMap',
+    'Satellit' : '© <a href="https://www.esri.com">Esri</a>, Maxar, Earthstar Geographics'
+};
+function initMap() {
+    map = L.map('map', { zoomControl: true }).setView([51.2, 10.4], 6);
+    const stored = localStorage.getItem('mpd_trails_base') || 'Standard';
+    setBase(BASES[stored] ? stored : 'Standard');
+    const menu = document.getElementById('tr-layer-menu');
+    Object.keys(BASES).forEach(name => {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.onclick = () => { setBase(name); menu.hidden = true; };
+        menu.appendChild(b);
+    });
+    dataLayer = L.layerGroup().addTo(map);
+    photoLayer = L.layerGroup().addTo(map);
+}
+function setBase(name) {
+    if (layerCtl.tile) map.removeLayer(layerCtl.tile);
+    layerCtl.tile = L.tileLayer(BASES[name], { maxZoom: 18, attribution: ATTRS[name] }).addTo(map);
+    // „Dunkel" ist ein Filter über den Standardkacheln, keine eigene Quelle
+    document.getElementById('map').classList.toggle('map-dark', name === 'Dunkel');
+    try { localStorage.setItem('mpd_trails_base', name); } catch (_) {}
+    document.querySelectorAll('#tr-layer-menu button').forEach(b =>
+        b.classList.toggle('active', b.textContent === name));
+}
+window.toggleLayers = function (e) {
+    e.stopPropagation();
+    const m = document.getElementById('tr-layer-menu');
+    m.hidden = !m.hidden;
+};
+document.addEventListener('click', () => { document.getElementById('tr-layer-menu').hidden = true; });
+
+/* ── Tag laden ── */
+// Eigener Ortsname (08.09.2026): Stift am Besuch, Eingabe an Ort und
+// Stelle, Enter speichert, Escape bricht ab, leer nimmt den Namen zurueck.
+// Gilt fuer alle Besuche an diesem Ort — der Server verknuepft ueber
+// (source, place_ref). Kein Dialog-Baustein noetig, trails.html laedt keinen.
+function editPlaceName(row, v) {
+    if (row.querySelector('input.tr-name-input')) return;
+    const txt = row.querySelector('.tr-name-txt');
+    const input = document.createElement('input');
+    input.type = 'text'; input.className = 'tr-name-input';
+    input.value = v.custom ? (v.place_name || '') : '';
+    input.placeholder = v.place_name || 'Name';
+    input.maxLength = 80;
+    txt.replaceWith(input);
+    input.focus(); input.select();
+    input.onclick = (e) => e.stopPropagation();
+    let done = false;
+    const finish = async (save) => {
+        if (done) return; done = true;
+        if (!save) { input.replaceWith(txt); return; }
+        try {
+            const r = await fetch(`${API}/api/trails/places/name`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source: v.source, place_ref: String(v.place_ref), name: input.value }),
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            if (window._trDay) loadDay(window._trDay);   // alle Besuche des Ortes neu beschriften
+        } catch (err) {
+            input.replaceWith(txt);
+            if (window.mpdToast) window.mpdToast('Ortsname konnte nicht gespeichert werden: ' + err.message, { duration: 4000 });
+        }
+    };
+    input.onkeydown = (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    };
+    input.onblur = () => finish(true);
+}
+
+async function loadDay(iso) {
+    sel = iso;
+    window._trDay = iso;
+    document.getElementById('tr-date').textContent = fmtDate(iso);
+    document.getElementById('tr-datepick').value = iso;
+    dataLayer.clearLayers();
+    setStats('<span class="tr-chip">lade …</span>');
+    try {
+        const r = await fetch(`${API}/api/trails/day?date=${iso}&tz=${TZ}`);
+        if (r.status === 403) { location.href = '/'; return; }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        dayData = await r.json();
+        render(dayData);
+        if (photosOn) loadPhotos();
+    } catch (err) {
+        setStats(`<span class="tr-chip">Fehler: ${esc(err.message)}</span>`);
+    }
+}
+
+function render(d) {
+    const pts  = d.points || [];
+    const segs = segments(withoutStayScatter(pts, d.visits));
+    let dist = 0;
+    segs.forEach(s => { for (let i = 1; i < s.length; i++) dist += hav(s[i-1], s[i]); });
+
+    /* Kennzahlen */
+    let chips = `<span class="tr-chip"><b>${pts.length}</b> Punkte</span>`;
+    if (segs.length) chips += `<span class="tr-chip"><b>${fmtKm(dist)}</b></span>`;
+    if (pts.length > 1) {
+        chips += `<span class="tr-chip">${fmtTime(pts[0].tst, pts[0].tz_offset)}–` +
+                 `${fmtTime(pts[pts.length-1].tst, pts[pts.length-1].tz_offset)}</span>`;
+    }
+    if (d.thinned) chips += `<span class="tr-chip" title="Für die Anzeige ausgedünnt">von ${d.points_total}</span>`;
+    setStats(pts.length ? chips : '<span class="tr-chip">keine Aufzeichnung an diesem Tag</span>');
+
+    /* Karte */
+    dataLayer.clearLayers();
+    const bounds = [];
+    segs.forEach(s => {
+        const latlngs = s.map(p => [p.lat, p.lon]);
+        L.polyline(latlngs, { color: '#2E75B6', weight: 4, opacity: .85 }).addTo(dataLayer);
+        latlngs.forEach(ll => bounds.push(ll));
+    });
+
+    const visitMarks = [];
+    (d.visits || []).forEach((v, i) => {
+        const m = L.circleMarker([v.lat, v.lon], {
+            radius: 8, color: '#c8922a', fillColor: '#c8922a', fillOpacity: .8, weight: 2
+        }).addTo(dataLayer);
+        m.bindPopup(`<b>${esc(v.place_name || v.semantic || 'Aufenthalt')}</b><br>` +
+                    `${fmtTime(v.start_ts, v.tz_offset)}–${fmtTime(v.end_ts, v.tz_offset)}`);
+        visitMarks.push(m);
+        bounds.push([v.lat, v.lon]);
+    });
+    if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
+
+    /* Aufenthalte */
+    const vEl = document.getElementById('tr-visits');
+    vEl.innerHTML = '';
+    if (!(d.visits || []).length) vEl.innerHTML = '<div class="tr-empty">keine erkannt</div>';
+    (d.visits || []).forEach((v, i) => {
+        const row = document.createElement('div');
+        row.className = 'tr-row';
+        const dur = v.end_ts && v.start_ts ? fmtDur(v.end_ts - v.start_ts) : '';
+        row.innerHTML = `<span class="tr-time">${fmtTime(v.start_ts, v.tz_offset)}</span>` +
+                        `<span class="tr-name"><span class="tr-name-txt${v.custom ? ' tr-name-custom' : ''}">${esc(v.place_name || v.semantic || 'Ort ohne Namen')}</span>` +
+                        `<div class="tr-sub">${esc(dur)}${v.source ? ' · ' + esc(v.source) : ''}</div></span>` +
+                        (v.place_ref ? `<button type="button" class="tr-edit" title="Ort benennen" aria-label="Ort benennen">✎</button>` : '');
+        row.onclick = () => { map.setView([v.lat, v.lon], 16); visitMarks[i] && visitMarks[i].openPopup(); };
+        const editBtn = row.querySelector('.tr-edit');
+        if (editBtn) editBtn.onclick = (e) => { e.stopPropagation(); editPlaceName(row, v); };
+        row.onmouseenter = () => visitMarks[i] && visitMarks[i].setStyle({ radius: 12 });
+        row.onmouseleave = () => visitMarks[i] && visitMarks[i].setStyle({ radius: 8 });
+        vEl.appendChild(row);
+    });
+
+    /* Wege */
+    // Wegarten: Googles Vokabular (IN_VEHICLE, IN_PASSENGER_VEHICLE, IN_BUS,
+    // IN_TRAIN, ON_FOOT …) UND die eigene Erkennung (trails_derive: WALKING,
+    // CYCLING, IN_VEHICLE nach Geschwindigkeit). IN_VEHICLE heisst bewusst
+    // „Fahrzeug", nicht „Auto" — Zug, Bus und Auto sind aus dem Tempo nicht
+    // zu unterscheiden. Bis 08.09.2026 stand der rohe Schluessel in der Liste.
+    const ACT = { WALKING:'Zu Fuß', ON_FOOT:'Zu Fuß', RUNNING:'Laufen',
+                  CYCLING:'Rad', ON_BICYCLE:'Rad', DRIVING:'Auto', IN_PASSENGER_VEHICLE:'Auto',
+                  IN_VEHICLE:'Fahrzeug', IN_BUS:'Bus', IN_TRAIN:'Zug', IN_SUBWAY:'U-Bahn',
+                  IN_TRAM:'Straßenbahn', IN_FERRY:'Fähre', MOTORCYCLING:'Motorrad',
+                  FLYING:'Flug', SAILING:'Segeln', SKIING:'Ski', STILL:'Stillstand',
+                  UNKNOWN:'unbekannt', UNKNOWN_ACTIVITY_TYPE:'unbekannt' };
+    const aEl = document.getElementById('tr-acts');
+    aEl.innerHTML = '';
+    if (!(d.activities || []).length) aEl.innerHTML = '<div class="tr-empty">keine erkannt</div>';
+    (d.activities || []).forEach(a => {
+        const row = document.createElement('div');
+        row.className = 'tr-row';
+        const km = a.distance_m ? fmtKm(a.distance_m) : '';
+        row.innerHTML = `<span class="tr-time">${fmtTime(a.start_ts, a.tz_offset)}</span>` +
+                        `<span class="tr-name">${esc(ACT[a.type] || a.type || 'Weg')}` +
+                        `<div class="tr-sub">${esc(km)}${a.source ? ' · ' + esc(a.source) : ''}</div></span>`;
+        row.onclick = () => {
+            if (a.start_lat != null && a.end_lat != null)
+                map.fitBounds([[a.start_lat, a.start_lon], [a.end_lat, a.end_lon]], { padding: [40, 40] });
+        };
+        aEl.appendChild(row);
+    });
+}
+function setStats(html) { document.getElementById('tr-stats').innerHTML = html; }
+
+/* ── Navigation ── */
+function shift(iso, days) {
+    const [y,m,d] = iso.split('-').map(Number);
+    const x = new Date(y, m-1, d); x.setDate(x.getDate() + days);
+    return todayISO(x);
+}
+window.stepDay  = n => loadDay(shift(sel, n));
+window.goToday  = () => loadDay(todayISO());
+window.pickDate = v => { if (v) loadDay(v); };
+window.exportGpx = () => {
+    window.location.href = `${API}/api/trails/export?format=gpx&date=${sel}&tz=${TZ}`;
+};
+
+/* ── Kalender mit Punktedichte ── */
+window.openCal = async function () {
+    calMonth = calMonth || sel.slice(0, 7);
+    document.getElementById('tr-cal-ov').hidden = false;
+    await drawCal();
+};
+window.closeCal = () => { document.getElementById('tr-cal-ov').hidden = true; };
+window.calStep = async function (n) {
+    let [y, m] = calMonth.split('-').map(Number);
+    m += n; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    calMonth = `${y}-${String(m).padStart(2,'0')}`;
+    await drawCal();
+};
+async function drawCal() {
+    const [y, m] = calMonth.split('-').map(Number);
+    document.getElementById('tr-cal-month').textContent =
+        new Date(y, m-1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    const grid = document.getElementById('tr-cal-grid');
+    grid.innerHTML = '';
+    ['Mo','Di','Mi','Do','Fr','Sa','So'].forEach(w => {
+        const e = document.createElement('div'); e.className = 'wd'; e.textContent = w; grid.appendChild(e);
+    });
+    let days = {};
+    try {
+        const r = await fetch(`${API}/api/trails/days?year=${y}&month=${m}&tz=${TZ}`);
+        if (r.ok) days = (await r.json()).days || {};
+    } catch (_) {}
+    const max = Math.max(1, ...Object.values(days));
+    const first = new Date(y, m-1, 1);
+    const lead = (first.getDay() + 6) % 7;          // Montag = 0
+    for (let i = 0; i < lead; i++) {
+        const e = document.createElement('div'); e.className = 'tr-cell blank'; grid.appendChild(e);
+    }
+    const last = new Date(y, m, 0).getDate();
+    for (let d = 1; d <= last; d++) {
+        const iso = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        const n = days[iso] || 0;
+        const cell = document.createElement('div');
+        cell.className = 'tr-cell' + (n ? ' has' : '') + (iso === sel ? ' sel' : '');
+        cell.textContent = d;
+        if (n) {
+            const a = 0.18 + 0.82 * Math.sqrt(n / max);
+            cell.style.background = `rgba(46,117,182,${a.toFixed(2)})`;
+            cell.title = `${n} Punkte`;
+            cell.onclick = () => { closeCal(); loadDay(iso); };
+        }
+        grid.appendChild(cell);
+    }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+ *  Etappe 2 — Modi Jahr und Orte, Fotoebene
+ * ══════════════════════════════════════════════════════════════════ */
+
+const strip = () => document.getElementById('tr-strip');
+const side  = () => document.getElementById('sec-side');
+
+window.setMode = function (m) {
+    mode = m;
+    document.querySelectorAll('#nav-mode .tr-btn').forEach(b =>
+        b.classList.toggle('active', b.dataset.mode === m));
+    document.getElementById('nav-day').hidden  = (m !== 'day');
+    document.getElementById('nav-year').hidden = (m !== 'year');
+    document.getElementById('btn-gpx').hidden    = (m !== 'day');
+    document.getElementById('btn-photos').hidden = (m === 'places');
+    document.getElementById('sec-day').hidden    = (m !== 'day');
+    document.getElementById('sec-visits').hidden = (m !== 'day');
+    side().hidden = (m === 'day');
+    dataLayer.clearLayers();
+    photoLayer.clearLayers();
+    if (m === 'day')    { strip().hidden = !photosOn; loadDay(sel); }
+    if (m === 'year')   { loadYear(year); }
+    if (m === 'places') { loadPlaces(); }
+};
+window.stepYear = n => {
+    const y = Math.min(new Date().getFullYear() + 1, Math.max(1970, year + n));
+    if (y !== year) loadYear(y);
+};
+
+/* ── Jahr: Heatmap auf der Karte, Band unter der Karte ── */
+async function loadYear(y) {
+    year = y;
+    document.getElementById('tr-year').textContent = y;
+    strip().hidden = false;
+    strip().innerHTML = '<div class="tr-hint">lade …</div>';
+    setStats('<span class="tr-chip">lade …</span>');
+    dataLayer.clearLayers();
+
+    let days = {}, heat = { cells: [] };
+    try {
+        const [rd, rh] = await Promise.all([
+            fetch(`${API}/api/trails/days?year=${y}&tz=${TZ}`),
+            fetch(`${API}/api/trails/heatmap?year=${y}&cell=0.02&limit=20000`)
+        ]);
+        if (rd.ok) days = (await rd.json()).days || {};
+        if (rh.ok) heat = await rh.json();
+    } catch (err) {
+        strip().innerHTML = `<div class="tr-hint">Fehler: ${esc(err.message)}</div>`;
+        return;
+    }
+
+    /* Heatmap: Zellen als Kreise, Fläche nach Zähler */
+    const cells = heat.cells || [];
+    const maxN  = Math.max(1, ...cells.map(c => c[2]));
+    const bounds = [];
+    cells.forEach(([lat, lon, n]) => {
+        const t = Math.sqrt(n / maxN);
+        L.circleMarker([lat, lon], {
+            radius: 3 + 9 * t, stroke: false,
+            fillColor: t > .66 ? '#e0a83a' : (t > .33 ? '#4F81BD' : '#2E75B6'),
+            fillOpacity: .25 + .45 * t
+        }).addTo(dataLayer);
+        bounds.push([lat, lon]);
+    });
+    if (bounds.length) map.fitBounds(bounds, { padding: [30, 30] });
+
+    /* Kennzahlen */
+    const vals = Object.values(days);
+    const sum  = vals.reduce((a, b) => a + b, 0);
+    let chips = `<span class="tr-chip"><b>${vals.length}</b> Tage mit Aufzeichnung</span>` +
+                `<span class="tr-chip"><b>${sum.toLocaleString('de-DE')}</b> Punkte</span>`;
+    if (heat.truncated) chips += '<span class="tr-chip" title="Rasterzählung gedeckelt">Karte gekürzt</span>';
+    setStats(chips);
+
+    /* Band: zwölf Monatszeilen */
+    const max = Math.max(1, ...vals);
+    const box = document.createElement('div');
+    box.className = 'tr-band';
+    const MON = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+    for (let m = 1; m <= 12; m++) {
+        const row = document.createElement('div');
+        row.className = 'tr-band-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'lbl'; lbl.textContent = MON[m-1];
+        const cellsEl = document.createElement('div');
+        cellsEl.className = 'cells';
+        const last = new Date(y, m, 0).getDate();
+        for (let d = 1; d <= 31; d++) {
+            const dot = document.createElement('div');
+            dot.className = 'tr-dot';
+            if (d <= last) {
+                const iso = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                const n = days[iso] || 0;
+                if (n) {
+                    const a = 0.18 + 0.82 * Math.sqrt(n / max);
+                    dot.style.background = `rgba(46,117,182,${a.toFixed(2)})`;
+                    dot.className += ' has' + (iso === sel ? ' sel' : '');
+                    dot.title = `${iso} · ${n} Punkte`;
+                    dot.onclick = () => { sel = iso; setMode('day'); };
+                } else {
+                    dot.title = iso;
+                }
+            } else {
+                dot.style.visibility = 'hidden';
+            }
+            cellsEl.appendChild(dot);
+        }
+        row.appendChild(lbl); row.appendChild(cellsEl);
+        box.appendChild(row);
+    }
+    strip().innerHTML = '';
+    strip().appendChild(box);
+
+    /* Seitenspalte: die Orte dieses Jahres */
+    renderSidePlaces(`${y}-01-01`, `${y + 1}-01-01`);
+}
+
+async function renderSidePlaces(from, to) {
+    side().innerHTML = '<h3>Häufigste Orte</h3><div class="tr-empty">lade …</div>';
+    try {
+        const r = await fetch(`${API}/api/trails/places?from=${from}&to=${to}&limit=12`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const list = (await r.json()).places || [];
+        side().innerHTML = '<h3>Häufigste Orte</h3>';
+        if (!list.length) { side().innerHTML += '<div class="tr-empty">keine erkannt</div>'; return; }
+        list.forEach(pl => {
+            const row = document.createElement('div');
+            row.className = 'tr-row';
+            row.innerHTML = `<span class="tr-name">${esc(pl.name || 'Ort ohne Namen')}` +
+                            `<div class="tr-sub">${pl.n}×${pl.seconds ? ' · ' + fmtDur(pl.seconds) : ''}</div></span>`;
+            row.onclick = () => { if (pl.lat != null) map.setView([pl.lat, pl.lon], 14); };
+            side().appendChild(row);
+        });
+    } catch (err) {
+        side().innerHTML = `<h3>Häufigste Orte</h3><div class="tr-empty">${esc(err.message)}</div>`;
+    }
+}
+
+/* ── Orte: Tabelle unter der Karte, Marker auf der Karte ── */
+async function loadPlaces() {
+    strip().hidden = false;
+    strip().innerHTML = '<div class="tr-hint">lade …</div>';
+    setStats('<span class="tr-chip">lade …</span>');
+    side().innerHTML = '<div class="tr-empty">Klick auf eine Zeile zeigt den Ort auf der Karte.</div>';
+    try {
+        const r = await fetch(`${API}/api/trails/places?limit=200`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        placesCache = (await r.json()).places || [];
+    } catch (err) {
+        strip().innerHTML = `<div class="tr-hint">Fehler: ${esc(err.message)}</div>`;
+        return;
+    }
+    setStats(`<span class="tr-chip"><b>${placesCache.length}</b> Orte</span>`);
+    drawPlaces();
+}
+window.sortPlaces = function (key) { placesSort = key; drawPlaces(); };
+
+function drawPlaces() {
+    const list = placesCache.slice().sort((a, b) => {
+        if (placesSort === 'name') return (a.name || '').localeCompare(b.name || '');
+        return (b[placesSort] || 0) - (a[placesSort] || 0);
+    });
+    dataLayer.clearLayers();
+    const marks = [];
+    const bounds = [];
+    list.slice(0, 200).forEach(pl => {
+        if (pl.lat == null) { marks.push(null); return; }
+        const m = L.circleMarker([pl.lat, pl.lon], {
+            radius: 6, color: '#c8922a', fillColor: '#c8922a', fillOpacity: .75, weight: 2
+        }).addTo(dataLayer);
+        m.bindPopup(`<b>${esc(pl.name || 'Ort ohne Namen')}</b><br>${pl.n}× besucht`);
+        marks.push(m); bounds.push([pl.lat, pl.lon]);
+    });
+    if (bounds.length) map.fitBounds(bounds, { padding: [30, 30] });
+
+    const t = document.createElement('table');
+    t.className = 'tr-table';
+    t.innerHTML = '<thead><tr>' +
+        '<th onclick="sortPlaces(\'name\')">Ort</th>' +
+        '<th class="num" onclick="sortPlaces(\'n\')">Besuche</th>' +
+        '<th class="num" onclick="sortPlaces(\'seconds\')">Dauer</th>' +
+        '<th class="num" onclick="sortPlaces(\'last_ts\')">zuletzt</th>' +
+        '<th class="num">Quelle</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    list.forEach((pl, i) => {
+        const tr = document.createElement('tr');
+        const last = pl.last_ts ? new Date(pl.last_ts * 1000).toLocaleDateString('de-DE') : '–';
+        tr.innerHTML = `<td>${esc(pl.name || 'Ort ohne Namen')}</td>` +
+                       `<td class="num">${pl.n}</td>` +
+                       `<td class="num">${pl.seconds ? fmtDur(pl.seconds) : '–'}</td>` +
+                       `<td class="num">${last}</td>` +
+                       `<td class="num">${esc(pl.source || '')}</td>`;
+        tr.onclick = () => {
+            if (pl.lat != null) { map.setView([pl.lat, pl.lon], 15); marks[i] && marks[i].openPopup(); }
+        };
+        tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+    strip().innerHTML = '';
+    strip().appendChild(t);
+}
+
+/* ── Fotoebene: Aufnahmeorte + Streifen (Quelle /api/photos/geo) ── */
+window.togglePhotos = async function () {
+    photosOn = !photosOn;
+    document.getElementById('btn-photos').classList.toggle('active', photosOn);
+    photoLayer.clearLayers();
+    if (!photosOn) {
+        if (mode === 'day') strip().hidden = true;
+        return;
+    }
+    await loadPhotos();
+};
+
+async function loadPhotos() {
+    photoLayer.clearLayers();
+    const q = mode === 'year'
+        ? `from=${year}-01-01&to=${year}-12-31&limit=20000`
+        : `date=${sel}&limit=2000`;
+    let data;
+    try {
+        const r = await fetch(`${API}/api/photos/geo?${q}`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        data = await r.json();
+    } catch (err) {
+        // Route noch nicht ausgerollt? Ehrlich sagen statt stumm bleiben.
+        if (mode === 'day') {
+            strip().hidden = false;
+            strip().innerHTML = '<div class="tr-hint">Fotoorte nicht verfügbar (' +
+                                esc(err.message) + ') — Server-Neustart nötig?</div>';
+        }
+        return;
+    }
+    (data.photos || []).forEach(ph => {
+        L.circleMarker([ph.lat, ph.lon], {
+            radius: 5, color: '#9b59b6', fillColor: '#9b59b6', fillOpacity: .85, weight: 1
+        }).addTo(photoLayer).bindPopup(
+            `<b>${esc(ph.file)}</b><br>${esc(ph.album)}<br>` +
+            `<a href="/album.html?space=${encodeURIComponent(ph.space)}&name=${encodeURIComponent(ph.album)}">Album öffnen</a>`);
+    });
+
+    if (mode !== 'day') return;
+    strip().hidden = false;
+    const box = document.createElement('div');
+    box.className = 'tr-photos';
+    (data.photos || []).forEach(ph => {
+        const a = document.createElement('a');
+        a.href = `/album.html?space=${encodeURIComponent(ph.space)}&name=${encodeURIComponent(ph.album)}`;
+        a.title = `${ph.file}\n${ph.album}`;
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.src = `${API}/api/thumbnail/${encodeURIComponent(ph.space)}/` +
+                  `${encodeURIComponent(ph.album)}/${encodeURIComponent(ph.file)}?size=sm`;
+        a.appendChild(img);
+        box.appendChild(a);
+    });
+    strip().innerHTML = '';
+    if (!(data.photos || []).length) {
+        strip().innerHTML = '<div class="tr-hint">keine Fotos mit Aufnahmeort an diesem Tag' +
+            (data.albums_unscanned ? ` (${data.albums_unscanned} Alben noch nicht gescannt)` : '') +
+            '</div>';
+    } else {
+        strip().appendChild(box);
+        if (data.stand) {
+            const note = document.createElement('div');
+            note.className = 'tr-hint';
+            note.style.marginTop = '6px';
+            note.textContent = `${data.count} Fotos · Stand ${new Date(data.stand).toLocaleString('de-DE')}` +
+                (data.albums_unscanned ? `, ${data.albums_unscanned} Alben noch nicht gescannt` : '');
+            strip().appendChild(note);
+        }
+    }
+}
+
+/* ── Start: letzten Tag mit Daten zeigen ── */
+async function start() {
+    initMap();
+    let iso = todayISO();
+    try {
+        const r = await fetch(`${API}/api/trails/status`);
+        if (r.status === 403) { location.href = '/'; return; }
+        if (r.ok) {
+            const st = await r.json();
+            document.getElementById('tr-stand').textContent = st.points
+                ? `${st.points.toLocaleString('de-DE')} Punkte · ${st.visits || 0} Aufenthalte`
+                : 'noch keine Aufzeichnung';
+            if (st.last_tst) {
+                const l = new Date(st.last_tst * 1000);
+                const li = todayISO(l);
+                if (li < iso) iso = li;              // heute noch nichts → letzter Tag mit Daten
+            }
+        }
+    } catch (_) {}
+    calMonth = iso.slice(0, 7);
+    loadDay(iso);
+}
+start();
+})();
+</script>
+</body>
+</html>

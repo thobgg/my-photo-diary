@@ -3,13 +3,7 @@ ein — und der Kern importiert kein Modul mehr."""
 import re
 from pathlib import Path
 
-import pytest
-
 from core import events
-from tests.conftest import modul_da
-
-_OHNE_SUCHE = pytest.mark.skipif(not modul_da("search") or not modul_da("stats"),
-                                 reason="Such-/Stats-Modul nicht mitgeliefert")
 
 
 def test_subscribe_emit_und_fehler_werden_geschluckt():
@@ -37,7 +31,6 @@ def test_kern_importiert_keine_module():
         assert not verboten.search(src), f"{f} importiert ein Modul"
 
 
-@_OHNE_SUCHE
 def test_suchmodul_haengt_am_ereignis():
     names = [h.__name__ for h in events.handlers("album_changed")]
     assert "_on_album_changed" in names
@@ -47,7 +40,6 @@ def test_suchmodul_haengt_am_ereignis():
     assert "_on_photo_meta_changed" in names
 
 
-@_OHNE_SUCHE
 def test_album_update_entwertet_suchindex_ueber_ereignis(client, login, personal_album, tmp_path, monkeypatch):
     """Der Weg Ende-zu-Ende: Album speichern → album_changed → Suchindex weg.
     Indexdatei nach tmp umgebogen — nie die echte anfassen."""

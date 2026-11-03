@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="32x32" href="/img/brand/mpd-icon-32.png">
+    <title>MPD Search</title>
+    <link rel="stylesheet" href="/css/fonts.css">
+    <link rel="stylesheet" href="/css/style.css?v=9">
+    <style>
+        /* ── Seiten-Layout ── */
+        body { margin: 0; min-height: 100vh; background: var(--bg, #0a0a0a); color: var(--text, #e0e0e0); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+
+        /* ── Header (identisch zu index.html) ── */
+        .main-header {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            background: #1a1a1a;
+            border-bottom: 1px solid #333;
+            padding: 0.75rem 1.5rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .header-brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; flex-shrink: 0; }
+        .header-icon  { width: 36px; height: 36px; flex-shrink: 0; }
+        .header-name  { font-size: 1.2rem; font-weight: 700; color: #fff; white-space: nowrap; }
+
+        /* ── Such-Block im Header ── */
+        .search-header-wrap {
+            flex: 1;
+            max-width: 640px;
+        }
+        .search-input-row {
+            display: flex;
+            align-items: center;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 8px;
+            padding: 0.45rem 0.9rem;
+            gap: 0.6rem;
+            transition: border-color 0.2s;
+        }
+        .search-input-row:focus-within { border-color: #2E75B6; }
+        .search-icon { color: rgba(255,255,255,0.45); font-size: 1rem; flex-shrink: 0; }
+        #search-input {
+            flex: 1;
+            background: none;
+            border: none;
+            outline: none;
+            color: #e0e0e0;
+            font-size: 0.95rem;
+            font-family: inherit;
+        }
+        #search-input::placeholder { color: rgba(255,255,255,0.35); }
+        .search-clear {
+            background: none;
+            border: none;
+            color: rgba(255,255,255,0.4);
+            cursor: pointer;
+            font-size: 1rem;
+            padding: 0;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .search-clear:hover { color: rgba(255,255,255,0.75); }
+
+        /* ── Haupt-Container ── */
+        .search-container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 1.5rem 1.5rem 4rem;
+        }
+
+        /* ── Filter-Leiste ── */
+        .filter-bar {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            margin-bottom: 1.5rem;
+        }
+        .filter-label { font-size: 0.82rem; color: #888; margin-right: 0.25rem; }
+        .filter-pill {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 20px;
+            padding: 4px 14px;
+            font-size: 0.82rem;
+            color: #aaa;
+            cursor: pointer;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .filter-pill:hover  { border-color: #2E75B6; color: #e0e0e0; }
+        .filter-pill.active { background: rgba(46,117,182,0.25); border-color: #2E75B6; color: #e0e0e0; }
+        .filter-sep { width: 1px; height: 18px; background: rgba(255,255,255,0.15); margin: 0 0.25rem; }
+
+        /* ── Ergebnis-Zusammenfassung ── */
+        .result-summary {
+            font-size: 0.88rem;
+            color: #888;
+            margin-bottom: 1.75rem;
+        }
+        .result-summary strong { color: #e0e0e0; }
+
+        /* ── Album-Gruppe ── */
+        .album-group {
+            margin-bottom: 2rem;
+        }
+        .album-group-header {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            padding-bottom: 0.6rem;
+            border-bottom: 1px solid #2a2a2a;
+            margin-bottom: 0.75rem;
+            cursor: pointer;
+            user-select: none;
+        }
+        .album-group-thumb {
+            width: 48px;
+            height: 36px;
+            border-radius: 4px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #222;
+            border: 1px solid #333;
+        }
+        .album-group-thumb-ph {
+            width: 48px;
+            height: 36px;
+            border-radius: 4px;
+            background: #222;
+            border: 1px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+        .album-group-info { flex: 1; min-width: 0; }
+        .album-group-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #e0e0e0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .album-group-meta {
+            font-size: 0.78rem;
+            color: #666;
+            margin-top: 2px;
+        }
+        .album-group-badge {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: rgba(46,117,182,0.2);
+            color: #4F81BD;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .album-group-badge.personal { background: rgba(200,146,42,0.2); color: #c8922a; }
+        .album-group-open {
+            background: #1a1a1a;
+            border: 1px solid #2E75B6;
+            color: #4F81BD;
+            border-radius: 5px;
+            padding: 5px 14px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            text-decoration: none;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: all 0.15s;
+        }
+        .album-group-open:hover { background: rgba(46,117,182,0.2); color: #85B7EB; }
+
+        /* ── Einzelne Ergebnis-Karte ── */
+        .result-item {
+            display: flex;
+            gap: 0.9rem;
+            padding: 0.7rem 0;
+            border-bottom: 1px solid #1e1e1e;
+            align-items: flex-start;
+            transition: background 0.1s;
+        }
+        .result-item:last-child { border-bottom: none; }
+        .result-item:hover { background: rgba(255,255,255,0.03); border-radius: 6px; }
+
+        .result-context-thumb {
+            width: 60px;
+            height: 44px;
+            border-radius: 4px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+        }
+        .result-context-ph {
+            width: 60px;
+            height: 44px;
+            border-radius: 4px;
+            background: #1a1a1a;
+            border: 1px solid #2a2a2a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+            color: #444;
+        }
+        .result-body { flex: 1; min-width: 0; }
+        .result-snippet {
+            font-size: 0.9rem;
+            color: #ccc;
+            line-height: 1.65;
+            word-break: break-word;
+        }
+        .result-snippet mark {
+            background: rgba(200,146,42,0.35);
+            color: #e0c060;
+            border-radius: 2px;
+            padding: 0 2px;
+        }
+        .result-meta {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: 4px;
+        }
+        .result-link {
+            font-size: 0.78rem;
+            color: #2E75B6;
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+        .result-link:hover { color: #4F81BD; text-decoration: underline; }
+        .result-style {
+            font-size: 0.68rem;
+            font-weight: 600;
+            padding: 1px 6px;
+            border-radius: 3px;
+        }
+        .result-style.info        { background: rgba(46,117,182,0.2); color: #4F81BD; }
+        .result-style.quote       { background: rgba(128,128,128,0.2); color: #aaa; }
+        .result-style.note        { background: rgba(200,146,42,0.2); color: #c8922a; }
+        .result-style.description { background: rgba(255,255,255,0.08); color: #888; }
+
+        /* ── Leer / Lade-Zustand ── */
+        .state-msg {
+            text-align: center;
+            padding: 4rem 1rem;
+            color: #555;
+            font-size: 1rem;
+        }
+        .state-msg .icon { font-size: 2.5rem; display: block; margin-bottom: 0.75rem; }
+        .state-msg strong { color: #888; }
+
+        /* ── Treffer-Counter ── */
+        #result-count-badge {
+            display: inline-block;
+            background: #2E75B6;
+            color: #fff;
+            border-radius: 10px;
+            padding: 1px 8px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin-left: 0.5rem;
+        }
+
+        /* ── Mobile (≤600px): Header kompakter, Filter ohne Label,
+              Result-Items schmaler. Breakpoint bewusst 600px statt 480px,
+              weil Suchergebnisse auch auf Tablet-Portrait gestaucht sind. */
+        @media (max-width: 600px) {
+            .main-header {
+                gap: 0.6rem;
+                padding: 0.6rem 0.75rem;
+            }
+            .header-icon { width: 32px; height: 32px; }
+            .search-header-wrap { max-width: none; }
+            #search-input { font-size: 0.9rem; }
+
+            .search-container {
+                padding: 1rem 0.9rem 3rem;
+            }
+
+            .filter-bar {
+                gap: 0.35rem;
+                margin-bottom: 1rem;
+            }
+            .filter-label { display: none; }
+            .filter-sep { display: none; }
+            .filter-pill { font-size: 0.78rem; padding: 4px 11px; }
+
+            .result-summary {
+                font-size: 0.82rem;
+                margin-bottom: 1rem;
+            }
+
+            .album-group { margin-bottom: 1.5rem; }
+            .album-group-header { gap: 0.6rem; }
+            .album-group-title { font-size: 0.95rem; }
+            .album-group-meta { font-size: 0.72rem; }
+            .album-group-open {
+                padding: 7px 12px;
+                font-size: 0.78rem;
+            }
+
+            .result-item { gap: 0.7rem; padding: 0.6rem 0; }
+            .result-context-thumb,
+            .result-context-ph { width: 52px; height: 40px; }
+            .result-snippet { font-size: 0.88rem; line-height: 1.55; }
+            .result-link {
+                font-size: 0.82rem;
+                display: inline-block;
+                padding: 2px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="main-header">
+        <a href="/" class="header-brand" title="Zur Startseite">
+            <svg class="header-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140">
+                <rect x="38" y="18" width="92" height="118" rx="6" fill="#2C4A6E" stroke="#5B9BD5" stroke-width="2"/>
+                <rect x="38" y="18" width="11" height="118" rx="3" fill="#5B9BD5"/>
+                <rect x="10" y="38" width="100" height="72" rx="10" fill="#34495E" stroke="#5B9BD5" stroke-width="2"/>
+                <circle cx="60" cy="74" r="26" fill="#1a1a1a" stroke="#5B9BD5" stroke-width="2.5"/>
+                <circle cx="60" cy="74" r="19" fill="#0d1520" stroke="#2E75B6" stroke-width="1.5"/>
+                <circle cx="60" cy="74" r="14" fill="#0a1018"/>
+                <circle cx="54" cy="68" r="5" fill="#2E75B6" opacity="0.5"/>
+                <line x1="95" y1="98" x2="128" y2="62" stroke="#e8a030" stroke-width="3" stroke-linecap="round"/>
+                <polygon points="128,62 122,68 131,72" fill="#e8a030"/>
+            </svg>
+            <div class="header-titles">
+                <span class="header-name">MPD Search</span>
+                <span class="header-name-short">Search</span>
+                <span class="header-slogan">where your memories stay yours.</span>
+            </div>
+        </a>
+        <div class="search-header-wrap">
+            <div class="search-input-row">
+                <span class="search-icon">⌕</span>
+                <input id="search-input" type="text" placeholder="Erinnerungen durchsuchen …" autocomplete="off" autocorrect="off" spellcheck="false">
+                <button class="search-clear" id="search-clear" title="Löschen" style="display:none">✕</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Inhalt -->
+    <div class="search-container">
+        <div id="filter-bar" class="filter-bar" style="display:none"></div>
+        <div id="result-summary" class="result-summary" style="display:none"></div>
+        <div id="results"></div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin;
+
+        // Suchbegriff aus URL lesen
+        const urlParams  = new URLSearchParams(window.location.search);
+        let currentQuery = urlParams.get('q') || '';
+        let currentSpace = null;
+        let currentYear  = null;
+        let allResults   = [];
+        let availableYears = [];
+
+        const input    = document.getElementById('search-input');
+        const clearBtn = document.getElementById('search-clear');
+
+        input.value = currentQuery;
+        if (currentQuery) clearBtn.style.display = 'block';
+
+        // Sofort suchen wenn q vorhanden
+        if (currentQuery.length >= 2) {
+            doSearch(currentQuery);
+        } else {
+            document.getElementById('results').innerHTML =
+                '<div class="state-msg"><span class="icon">🔍</span>Suchbegriff eingeben um Erinnerungen zu finden.</div>';
+        }
+
+        // Live-Suche mit Debounce
+        let debounce;
+        input.addEventListener('input', () => {
+            const q = input.value.trim();
+            clearBtn.style.display = q ? 'block' : 'none';
+            updateURL(q);
+            clearTimeout(debounce);
+            if (q.length < 2) {
+                document.getElementById('results').innerHTML =
+                    '<div class="state-msg"><span class="icon">🔍</span>Mindestens 2 Zeichen eingeben.</div>';
+                document.getElementById('filter-bar').style.display = 'none';
+                document.getElementById('result-summary').style.display = 'none';
+                return;
+            }
+            debounce = setTimeout(() => doSearch(q), 350);
+        });
+
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { input.blur(); }
+        });
+
+        clearBtn.addEventListener('click', () => {
+            input.value = '';
+            clearBtn.style.display = 'none';
+            currentQuery = '';
+            currentYear  = null;
+            currentSpace = null;
+            updateURL('');
+            document.getElementById('results').innerHTML =
+                '<div class="state-msg"><span class="icon">🔍</span>Suchbegriff eingeben um Erinnerungen zu finden.</div>';
+            document.getElementById('filter-bar').style.display = 'none';
+            document.getElementById('result-summary').style.display = 'none';
+            input.focus();
+        });
+
+        input.focus();
+
+        /* ── Suche ausführen ──────────────────────────────── */
+
+        async function doSearch(q) {
+            currentQuery = q;
+            document.getElementById('results').innerHTML =
+                '<div class="state-msg"><span class="icon" style="animation:pulse 1s infinite">⏳</span>Suche …</div>';
+
+            try {
+                const res  = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&limit=200`);
+                if (res.status === 403) { window.location.href = '/'; return; }
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                allResults = data.results || [];
+
+                // Jahre + Spaces aus Ergebnissen ableiten
+                const years  = [...new Set(allResults.map(r => r.year))].sort((a, b) => b - a);
+                const spaces = [...new Set(allResults.map(r => r.space))];
+                availableYears = years;
+
+                renderFilterBar(years, spaces);
+                renderResults(applyFilters(allResults));
+
+            } catch (e) {
+                document.getElementById('results').innerHTML =
+                    `<div class="state-msg"><span class="icon">⚠️</span>Fehler: ${escHtml(e.message)}</div>`;
+            }
+        }
+
+        /* ── Filter ───────────────────────────────────────── */
+
+        function applyFilters(results) {
+            return results.filter(r => {
+                if (currentYear  && r.year  !== currentYear)  return false;
+                if (currentSpace && r.space !== currentSpace) return false;
+                return true;
+            });
+        }
+
+        function renderFilterBar(years, spaces) {
+            const bar = document.getElementById('filter-bar');
+            if (years.length < 2 && spaces.length < 2) {
+                bar.style.display = 'none';
+                return;
+            }
+
+            let html = '';
+
+            // Space-Filter (nur bei mehreren Spaces)
+            if (spaces.length > 1) {
+                html += '<span class="filter-label">Space:</span>';
+                html += `<button class="filter-pill ${!currentSpace ? 'active' : ''}" onclick="setSpaceFilter(null)">Alle</button>`;
+                spaces.forEach(s => {
+                    const active = currentSpace === s ? 'active' : '';
+                    html += `<button class="filter-pill ${active}" onclick="setSpaceFilter('${s}')">${s === 'shared' ? '🔵 Shared' : '🟡 Personal'}</button>`;
+                });
+                if (years.length > 1) html += '<div class="filter-sep"></div>';
+            }
+
+            // Jahr-Filter
+            if (years.length > 1) {
+                html += '<span class="filter-label">Jahr:</span>';
+                html += `<button class="filter-pill ${!currentYear ? 'active' : ''}" onclick="setYearFilter(null)">Alle</button>`;
+                years.forEach(y => {
+                    const active = currentYear === y ? 'active' : '';
+                    html += `<button class="filter-pill ${active}" onclick="setYearFilter(${y})">${y}</button>`;
+                });
+            }
+
+            bar.innerHTML = html;
+            bar.style.display = 'flex';
+        }
+
+        function setYearFilter(year) {
+            currentYear = year;
+            renderFilterBar(availableYears, [...new Set(allResults.map(r => r.space))]);
+            renderResults(applyFilters(allResults));
+        }
+
+        function setSpaceFilter(space) {
+            currentSpace = space;
+            renderFilterBar(availableYears, [...new Set(allResults.map(r => r.space))]);
+            renderResults(applyFilters(allResults));
+        }
+
+        /* ── Ergebnisse rendern ─────────────────────────── */
+
+        function renderResults(results) {
+            const summary = document.getElementById('result-summary');
+            const container = document.getElementById('results');
+
+            if (results.length === 0) {
+                summary.style.display = 'none';
+                container.innerHTML = `<div class="state-msg">
+                    <span class="icon">🤷</span>
+                    <strong>Keine Treffer</strong> für „${escHtml(currentQuery)}"<br>
+                    <span style="font-size:0.85rem;margin-top:0.5rem;display:block;color:#555">Anderen Begriff versuchen oder Filter zurücksetzen.</span>
+                </div>`;
+                return;
+            }
+
+            // Gruppieren nach Album
+            const groups = {};
+            results.forEach(r => {
+                const key = `${r.space}::${r.album}`;
+                if (!groups[key]) {
+                    groups[key] = {
+                        space      : r.space,
+                        album      : r.album,
+                        album_title: r.album_title,
+                        year       : r.year,
+                        thumbnail  : r.thumbnail,
+                        items      : [],
+                    };
+                }
+                groups[key].items.push(r);
+            });
+
+            const groupList = Object.values(groups).sort((a, b) => b.year - a.year);
+            const totalAlbums = groupList.length;
+
+            summary.innerHTML = `<strong>${results.length}</strong> ${results.length === 1 ? 'Treffer' : 'Treffer'} in <strong>${totalAlbums}</strong> ${totalAlbums === 1 ? 'Album' : 'Alben'}`;
+            summary.style.display = 'block';
+
+            let html = '';
+            groupList.forEach(group => {
+                const thumbUrl = group.thumbnail
+                    ? `${API_BASE}/api/thumbnail/${encodeURIComponent(group.space)}/${encodeURIComponent(group.album)}/${encodeURIComponent(group.thumbnail)}?size=sm`
+                    : '';
+                const albumUrl = `/album.html?space=${encodeURIComponent(group.space)}&name=${encodeURIComponent(group.album)}`;
+                const badgeClass = group.space === 'personal' ? 'personal' : '';
+                const hitWord = group.items.length === 1 ? 'Treffer' : 'Treffer';
+
+                html += `<div class="album-group">
+                    <div class="album-group-header" onclick="toggleGroup(this)">
+                        ${thumbUrl
+                            ? `<img class="album-group-thumb" src="${thumbUrl}" alt="" loading="lazy">`
+                            : `<div class="album-group-thumb-ph">📷</div>`}
+                        <div class="album-group-info">
+                            <div class="album-group-title">${escHtml(group.album_title)}</div>
+                            <div class="album-group-meta">${group.year} · ${group.space}</div>
+                        </div>
+                        <span class="album-group-badge ${badgeClass}">${group.items.length} ${hitWord}</span>
+                        <a href="${albumUrl}" class="album-group-open" onclick="event.stopPropagation()">Album öffnen →</a>
+                    </div>
+                    <div class="album-group-body">`;
+
+                group.items.forEach(r => {
+                    const ctxThumb = r.context_photo
+                        ? `${API_BASE}/api/thumbnail/${encodeURIComponent(r.space)}/${encodeURIComponent(r.album)}/${encodeURIComponent(r.context_photo)}?size=sm`
+                        : '';
+                    const resultUrl = r.element_id
+                        ? `${albumUrl}#element-${r.element_id}`
+                        : albumUrl;
+                    const stylePill = (r.style && r.style !== 'default')
+                        ? `<span class="result-style ${r.style}">${r.style}</span>`
+                        : '';
+
+                    html += `<div class="result-item">
+                        ${ctxThumb
+                            ? `<img class="result-context-thumb" src="${ctxThumb}" alt="" loading="lazy">`
+                            : `<div class="result-context-ph">📷</div>`}
+                        <div class="result-body">
+                            <div class="result-snippet">${r.snippet}</div>
+                            <div class="result-meta">
+                                <a href="${resultUrl}" class="result-link">Im Album aufschlagen →</a>
+                                ${stylePill}
+                            </div>
+                        </div>
+                    </div>`;
+                });
+
+                html += `    </div>
+                </div>`;
+            });
+
+            container.innerHTML = html;
+        }
+
+        /* ── Gruppe auf-/zuklappen ── */
+        function toggleGroup(headerEl) {
+            const body = headerEl.nextElementSibling;
+            body.style.display = body.style.display === 'none' ? '' : 'none';
+        }
+
+        /* ── URL aktuell halten ── */
+        function updateURL(q) {
+            const url = q ? `/search?q=${encodeURIComponent(q)}` : '/search';
+            history.replaceState(null, '', url);
+        }
+
+        /* ── Util ── */
+        function escHtml(s) {
+            return String(s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+    </script>
+    <script src="/js/theme.js?v=3"></script>
+</body>
+</html>

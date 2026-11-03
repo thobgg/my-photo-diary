@@ -30,9 +30,7 @@ def test_admin_darf_ueberall_alles():
     for space in ("shared", "personal"):
         assert set(r[space]) == {"see", "contribute", "curate", "edit",
                                  "contrib_link", "share"}
-    from tests.conftest import modul_da
-    erwartet = {"manage_users", "settings"} | ({"foreign_trails"} if modul_da("trails") else set())
-    assert set(r["instance"]) == erwartet
+    assert set(r["instance"]) == {"manage_users", "settings", "foreign_trails"}
 
 
 def test_editor_traegt_bei_kuratiert_aber_nicht_im_familienbestand():

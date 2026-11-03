@@ -241,10 +241,7 @@ def user_rights(session: Session) -> dict:
 
     instance = []
     if session.role == "admin" and not session.is_demo:
-        instance += ["manage_users", "settings"]
-        # Nur, wenn es Trails in dieser Installation gibt (19.09.2026)
-        if "trails" in installed_modules():
-            instance.append("foreign_trails")
+        instance += ["manage_users", "settings", "foreign_trails"]
     out["instance"] = instance
     return out
 
@@ -279,43 +276,20 @@ def public_base_url(request) -> str:
 
 
 # Die Menge selbst steht in core/module_keys.py — ohne Importe, damit
-# Werkzeuge ohne FastAPI (make_license.py, manage_users.py) dieselbe
-# Wahrheit lesen koennen. Hier nur weitergereicht; `deps.MODULE_KEYS`
-# bleibt der gewohnte Name.
+# Werkzeuge ohne FastAPI (manage_users.py) dieselbe Wahrheit lesen
+# koennen. Hier nur weitergereicht; `deps.MODULE_KEYS` bleibt der
+# gewohnte Name.
 from core.module_keys import MODULE_KEYS  # noqa: E402
 
 
-def installed_modules() -> frozenset:
-    """Module, deren Router-Datei in dieser Installation liegt.
-
-    Der Kern laeuft seit 09.09.2026 ohne die Plus-Dateien (main.py laedt
-    die Router per ImportError optional). Bis zum 19.09. rechnete
-    user_modules() aber nur mit Rolle und Lizenz — ein Admin in einem
-    reinen Kern bekam alle fuenf Module „frei" und sah Menuepunkte, deren
-    Seiten fehlen. Jetzt zaehlt nur, was auch da ist; der Rest erscheint
-    im Web als Schaufenster mit Schloss."""
-    global _INSTALLED
-    if _INSTALLED is None:
-        import importlib.util
-        _INSTALLED = frozenset(
-            m for m in MODULE_KEYS
-            if importlib.util.find_spec(f"routers.{m}") is not None)
-    return _INSTALLED
-
-
-_INSTALLED = None
-
-
 def account_modules(session: Session) -> set:
-    """Was dieses KONTO darf — Rolle und users.json, ohne die Lizenz.
+    """Was dieses KONTO darf — Rolle und users.json.
 
-    Getrennt von user_modules() seit dem 24.09.2026, und zwar fuer genau
-    einen Fall: die Einlieferung von Standortpunkten
-    (POST /api/trails/ingest). Ob jemand seine Daten ansehen darf, ist
-    eine Kaufsache; ob das Handy sie abliefern darf, nicht — eine
-    abgelaufene Lizenz wuerde sonst Punkte verwerfen, die niemand
-    zurueckholen kann. Fuer alles andere bleibt user_modules() die
-    richtige Frage.
+    Bis zum 03.11.2026 lag darunter noch eine Lizenzschicht (MPD Plus);
+    user_modules() schnitt mit den lizenzierten Modulen, account_modules()
+    nicht, damit der Standort-Ingest (POST /api/trails/ingest) auch bei
+    abgelaufener Lizenz keine Punkte verwarf. Die Lizenz ist weg, beide
+    Funktionen liefern seither dasselbe; der Ingest ruft weiter diese hier.
     """
     if session.role == "admin":
         base = set(MODULE_KEYS)
@@ -326,7 +300,7 @@ def account_modules(session: Session) -> set:
             base = set(MODULE_KEYS)
         else:
             base = set(rec.modules) & MODULE_KEYS
-    return base & installed_modules()
+    return base
 
 
 def user_modules(session: Session) -> set:
@@ -335,20 +309,14 @@ def user_modules(session: Session) -> set:
     - admin: always everything
     - `modules` field missing in users.json (None): Grandfather → everything
     - `modules` present: exactly that set (intersected with known keys)
-    - immer geschnitten mit `installed_modules()` — was nicht
-      mitgeliefert ist, ist fuer niemanden frei
 
-    Mit MPD_LICENSE_ENFORCE=1 (core/license.py) wird das Ergebnis
-    zusaetzlich mit den lizenzierten Modulen geschnitten — dann sieht
-    auch der Admin nur Gekauftes (sonst waere nichts verkaufbar).
+    Bis zum 03.11.2026 wurde zusaetzlich mit den installierten Modulen
+    geschnitten (der oeffentliche Kern kam ohne die Plus-Dateien); seit
+    alle Module immer mitgeliefert werden, entfaellt das.
+    Die Lizenzschicht (MPD Plus, 09/2026 bis 03.11.2026) ist ausgebaut:
+    Module sind Vertrauenssache des Verwalters je Konto, keine Kaufsache.
     """
-    base = account_modules(session)
-
-    from core.license import licensed_modules  # lazy: config-Reihenfolge
-    licensed = licensed_modules()
-    if licensed is None:  # Lizenzpruefung nicht scharf → wie bisher
-        return base
-    return base & licensed
+    return account_modules(session)
 
 
 def require_module(session: Session, key: str, request: Optional[Request] = None) -> None:

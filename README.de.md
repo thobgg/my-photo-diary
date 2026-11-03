@@ -1,4 +1,4 @@
-# My Photo Diary — Core
+# My Photo Diary
 
 **Ein selbstgehostetes Foto-Tagebuch für deine NAS — wo deine Erinnerungen dir gehören.**
 
@@ -9,10 +9,10 @@ Karten, GPS-Touren, Ton und Dokumente, in der Reihenfolge, die *du* bestimmst.
 MPD läuft in einem einzigen Docker-Container auf deiner eigenen Hardware — keine
 Cloud, kein Konto bei irgendwem, kein Algorithmus, der entscheidet, was du siehst.
 
-Dieses Repository ist **MPD Core**, der quelloffene Kern von My Photo Diary. Er
-ist für sich vollständig: Alles, was man braucht, um ein Familientagebuch zu
-führen, zu schreiben und zu teilen, steckt hier drin. Die optionalen Module
-**MPD Plus** werten es zusätzlich aus — siehe [Core und Plus](#core-und-plus).
+Dieses Repository ist der vollständige Server, freie Software unter der
+AGPL-3.0: Alles, was man braucht, um ein Familientagebuch zu führen, zu
+schreiben, zu teilen und auszuwerten, steckt hier drin. Es gibt keine
+Bezahlausgabe und nichts freizuschalten.
 
 ![Startseite mit zwei Alben](screenshots/startseite.jpg)
 
@@ -53,7 +53,7 @@ der [Installationsanleitung](spk/docs/MPD_Installationsanleitung_v0_2.pdf) (PDF)
   Formulierungshilfe ist die einzige Funktion, die mit einem fremden Dienst
   spricht — und nur, wenn du sie einschaltest.
 
-## Was im Kern steckt
+## Was MPD kann
 
 **Alben und Schreiben**
 - Alben mit 9 Elementtypen: Foto, Video, Text, Trenner, Karte, GPX-Tour, Ton,
@@ -108,6 +108,17 @@ der [Installationsanleitung](spk/docs/MPD_Installationsanleitung_v0_2.pdf) (PDF)
 - Die Auswahl je Jahr folgt Tageszeit und Ort und wechselt von Jahr zu Jahr;
   die Meldung holt sich die App, es gibt keinen Push-Dienst
 
+**Finden und auswerten**
+- Volltextsuche über Alben und Foto-Metadaten (Umlaut-normalisiert)
+- Statistik über den ganzen Bestand: Fotos je Jahr, Monat, Wochentag und
+  Stunde, Kameras, Orte auf der Heatmap
+- Tours: deine GPX-Touren als Kartenelement im Album — Strecke, Höhenprofil,
+  Distanz und Dauer aus deinem Sport-Tracker
+- Trails: deine eigene Standorthistorie auf der NAS — OwnTracks live,
+  Google-Zeitachse als Import; Tagesweg, Aufenthalte mit Ortsnamen,
+  Jahres-Heatmap
+- Diese vier Bereiche kann der Verwalter je Konto ein- oder ausschalten
+
 **Im Alltag**
 - Oberfläche vollständig zweisprachig (Deutsch / Englisch), 9 Themes
 - Benachrichtigungen in der App (neue Fotos, wöchentliche Kuratier-Erinnerung) —
@@ -118,34 +129,6 @@ der [Installationsanleitung](spk/docs/MPD_Installationsanleitung_v0_2.pdf) (PDF)
   *eines* Textes vor, den du geschrieben hast — nie neue Fakten, nie deine
   Fotos. Mit eigenem Schlüssel (Anthropic, Mistral, Groq oder Gemini); aus,
   bis du einen einträgst
-
-## Core und Plus
-
-MPD folgt dem Modell **Open Core**:
-
-| | MPD Core (dieses Repository) | MPD Plus |
-|---|---|---|
-| Alben, Editor, Vollbild-Ansicht, Foto-Editor | ✓ | |
-| Zeitstrahl, Durchlauf, Hochladen, Beisteuern-Links | ✓ | |
-| Teilen, Benachrichtigungen, Rollen, Rettungskopie | ✓ | |
-| **Memories** — „heute vor X Jahren“, jeden Morgen | ✓ | |
-| Formulierungshilfe (eigener Schlüssel) | ✓ | |
-| **Suche** — Volltext über Alben und Metadaten | | ✓ |
-| **Stats** — Auswertungen und GPS-Heatmap | | ✓ |
-| **Tours** — deine GPX-Touren als Sammlung | | ✓ |
-| **Trails** — eigene Standorthistorie statt Google Timeline | | ✓ |
-| Lizenz | AGPL-3.0 | kommerziell, je Installation |
-
-Die Linie dahinter: Alles, was das Tagebuch **führt und teilt**, ist Core. Plus
-**wertet aus und reichert an**. Der Kern wird nie schlechter, wenn Plus fehlt:
-Tours, Trails, Suche und Stats stehen dann mit Schloss und kurzer Erklärung im
-Menü. Memories bleibt bewusst im Kern — ein Tagebuch lebt von „heute vor X
-Jahren“; wer das nie erlebt, hat keinen Grund, etwas dazuzukaufen.
-
-Plus wird über eine signierte Lizenzdatei freigeschaltet, die **offline**
-geprüft wird — kein Aktivierungsserver, kein Nach-Hause-Telefonieren. Läuft eine
-Lizenz ab, bleiben alle Alben voll benutzbar. Plus ist nicht Teil dieses
-Repositorys; Auskunft unter thomas@bgg-mail.de.
 
 ## Schnellstart (Docker Compose)
 
@@ -198,8 +181,9 @@ Siehe [Installation auf der Synology](#installation-auf-der-synology) oben.
 
 Alle Schalter mit Vorgabe und Erklärung stehen in
 [`mpd.env.example`](mpd.env.example); `mpd.env` wird beim Start einmal gelesen.
-Schalter für die Installation (Teilen an/aus, SMTP, Formulierungshilfe, Lizenz)
-setzt der Admin im Einstellungsdialog.
+Schalter für die Installation (Teilen an/aus, SMTP, Formulierungshilfe) setzt
+der Admin im Einstellungsdialog; welche Bereiche ein Konto nutzen darf, in der
+Benutzerverwaltung.
 
 ## Dokumentation
 
@@ -224,14 +208,13 @@ Dasselbe Python wie im Container benutzen (3.11); `httpx` ist absichtlich auf
 
 ## Mitmachen
 
-Fehlermeldungen und Ideen sind willkommen — siehe
-[CONTRIBUTING.md](CONTRIBUTING.md). Fremder Code kann vorerst nicht
-übernommen werden: Open Core braucht dafür erst eine Beitragsvereinbarung,
-und die gibt es noch nicht. Ein guter Fehlerbericht hilft im Moment mehr.
+Fehlermeldungen, Ideen und Pull Requests sind willkommen — siehe
+[CONTRIBUTING.md](CONTRIBUTING.md). Ein guter Fehlerbericht ist das
+Nützlichste, was du schicken kannst.
 
 ## Lizenz
 
-MPD Core steht unter der **GNU Affero General Public License v3.0**
+My Photo Diary steht unter der **GNU Affero General Public License v3.0**
 ([LICENSE](LICENSE)). © 2026 Thomas Bugge.
 
 Die Schriften unter `frontend/fonts/` und `docs/fonts/` stehen unter der SIL Open

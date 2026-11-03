@@ -4,13 +4,8 @@ Deckt ab: gesperrtes Modul → 403, freigeschaltetes Modul → nicht 403,
 Grandfather (kein modules-Feld → alle frei), Admin → alle, und die
 modules-Liste in /health. Echte App, echte Argon2-User (kein Mocking).
 """
-import pytest
-
 import config
-from tests.conftest import ADMIN, VIEWER, modul_da
-
-# Die Freischaltlogik gilt unabhaengig davon, welche Plus-Dateien liegen.
-pytestmark = pytest.mark.usefixtures("alle_module_installiert")
+from tests.conftest import ADMIN, VIEWER
 
 ALL_MODULES = ["search", "stats", "tours", "trails"]   # memories: seit 20.09.2026 Kern
 
@@ -35,8 +30,6 @@ def _upsert_user(name, pw, role, modules):
     userdb.save_raw(data)
 
 
-@pytest.mark.skipif(not (modul_da("tours") and modul_da("trails") and modul_da("stats")),
-                    reason="ruft Plus-Router direkt auf")
 def test_locked_module_returns_403(client, users_file):
     _upsert_user("stella", "stella12345", "viewer", ["stats"])
     r = client.post("/api/login", json={"username": "stella", "password": "stella12345"})

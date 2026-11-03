@@ -1,4 +1,4 @@
-# My Photo Diary — Core
+# My Photo Diary
 
 **A self-hosted photo diary for your NAS — where your memories stay yours.**
 
@@ -9,10 +9,9 @@ maps, GPS tours, audio and documents, arranged in the order *you* choose. It run
 in a single Docker container on your own hardware — no cloud, no account with
 anyone, no algorithm deciding what you see.
 
-This repository is **MPD Core**, the open-source heart of My Photo Diary. It is
-complete on its own: everything you need to keep, write and share a family
-diary is here. Optional **MPD Plus** modules add analysis on top — see
-[Core and Plus](#core-and-plus).
+This repository is the complete server, free software under the AGPL-3.0:
+everything you need to keep, write, share and explore a family diary is here.
+There is no paid edition and nothing to unlock.
 
 ![Home page with two albums](screenshots/startseite.jpg)
 
@@ -51,7 +50,7 @@ accounts in a wizard, and needs Container Manager. See the
   is the only feature that talks to an outside service, and only when you
   switch it on.
 
-## What Core includes
+## What MPD includes
 
 **Albums and writing**
 - Albums with 9 element types: photo, video, text, separator, map, GPX tour,
@@ -104,6 +103,16 @@ accounts in a wizard, and needs Container Manager. See the
 - The per-year selection follows time of day and place and changes from year
   to year; the app fetches the notification, there is no push service
 
+**Finding and exploring**
+- Full-text search across albums and photo metadata (umlaut-normalized)
+- Statistics for the whole collection: photos per year, month, weekday and
+  hour, cameras, places on a heatmap
+- Tours: your GPX tracks as map elements in albums — route, elevation,
+  distance and duration from your sports tracker
+- Trails: your own location history on your NAS — OwnTracks live, Google
+  Timeline as import; day routes, stays with place names, yearly heatmap
+- The administrator can switch these four areas on or off per account
+
 **Everyday use**
 - Fully bilingual interface (German / English), 9 themes
 - In-app notifications (uploads, weekly curation reminder) picked up by the app —
@@ -113,34 +122,6 @@ accounts in a wizard, and needs Container Manager. See the
 - Optional writing assistant ("Companion"): suggests three rephrasings of *one*
   text you wrote — never new facts, never your photos. Bring your own key
   (Anthropic, Mistral, Groq or Gemini); off until you add one
-
-## Core and Plus
-
-MPD follows an **open-core** model:
-
-| | MPD Core (this repository) | MPD Plus |
-|---|---|---|
-| Albums, editor, lightbox, photo editor | ✓ | |
-| Timeline, inbox, upload, contribute links | ✓ | |
-| Sharing, notifications, roles, rescue copy | ✓ | |
-| **Memories** — "today, years ago", every morning | ✓ | |
-| Writing assistant (own key) | ✓ | |
-| **Search** — full text across albums and metadata | | ✓ |
-| **Stats** — dashboards and GPS heatmap | | ✓ |
-| **Tours** — your GPX tracks as a library | | ✓ |
-| **Trails** — your own location history, replacing Google Timeline | | ✓ |
-| License | AGPL-3.0 | commercial, per installation |
-
-The rule behind the line: everything that **keeps and shares** the diary is
-Core. Plus **analyses and enriches** it. Core never degrades when Plus is
-missing: Tours, Trails, Search and Stats simply appear in the menu with a lock
-and a short explanation. Memories stays in the core on purpose — a diary lives
-on "today, years ago"; whoever never sees it has no reason to buy anything.
-
-Plus is licensed with a signed license file that is checked **offline** — no
-activation server, no phone-home. Albums stay fully usable if a license
-expires. Plus is not part of this repository; for details contact
-thomas@bgg-mail.de.
 
 ## Quick start (Docker Compose)
 
@@ -192,8 +173,8 @@ See [Install on Synology](#install-on-synology) above.
 
 All options, with defaults and explanations, are in
 [`mpd.env.example`](mpd.env.example); `mpd.env` is read once at start. Instance
-switches (sharing on/off, SMTP, writing assistant, license) are set by the admin
-in the settings dialog.
+switches (sharing on/off, SMTP, writing assistant) are set by the admin in the
+settings dialog; which areas an account may use is set in user management.
 
 ## Documentation
 
@@ -218,13 +199,13 @@ purpose. CI runs tests and linter on every push.
 
 ## Contributing
 
-Bug reports and ideas are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-Outside code cannot be merged yet: open core needs a contributor license
-agreement first, and that text does not exist. Issues help more right now.
+Bug reports, ideas and pull requests are welcome — see
+[CONTRIBUTING.md](CONTRIBUTING.md). A good bug report is the most useful
+thing you can send.
 
 ## License
 
-MPD Core is licensed under the **GNU Affero General Public License v3.0**
+My Photo Diary is licensed under the **GNU Affero General Public License v3.0**
 ([LICENSE](LICENSE)). © 2026 Thomas Bugge.
 
 The fonts in `frontend/fonts/` and `docs/fonts/` are licensed under the SIL Open

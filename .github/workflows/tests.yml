@@ -1,40 +1,85 @@
-# Tests und Linter bei jedem Push und Pull Request.
-# Läuft im selben Image wie der Server (python:3.11-slim), damit hier nicht
-# grün ist, was dort rot wäre.
+# Tests bei jedem Push — gegen stille Fehler.
+#
+# Anlass (13.09.2026): Die Testsuite lief acht Tage lang nicht, weil in
+# test_api_security.py ein `from pathlib import Path` fehlte. Pytest brach
+# beim Einsammeln ab, also lief KEINE einzige Pruefung — und niemand merkte
+# es, weil niemand hinsah. Genau das ist der Fall, den ein Automatismus
+# abfaengt und ein Mensch nicht.
+#
+# Laeuft im selben Python wie der Server (3.11), damit hier nicht gruen ist,
+# was dort rot waere. Die Systempakete entsprechen dem Dockerfile.
 
 name: Tests
 
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    # Im SELBEN Image wie der Server, nicht nur in derselben Python-Version.
+    # Erster Versuch lief auf dem Ubuntu-Runner und scheiterte daran, dass
+    # `libjpeg62-turbo` ein Debian-Paket ist — ein Unterschied, der genau die
+    # Sorte Abweichung ist, die diese CI ausschliessen soll.
     container: python:3.11-slim
     steps:
       - uses: actions/checkout@v4
 
-      - name: System libraries (as in the Dockerfile)
+      - name: Systembibliotheken (wie im Dockerfile)
         run: |
           apt-get update -qq
           apt-get install -y --no-install-recommends libjpeg62-turbo zlib1g ffmpeg
 
-      - name: Dependencies
+      - name: Abhaengigkeiten
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
-      - name: Lint (errors only)
-        run: ruff check --select F,E9 backend/
-
       - name: Tests
         run: pytest -q
 
-  docker:
+      # Zwei Stufen, mit Absicht getrennt.
+      #
+      # Blockierend nur das, was ECHTE Fehler sind: F (pyflakes) und E9.
+      # Gemessen am Vorfall, der diesen Workflow ausgeloest hat — der
+      # fehlende `from pathlib import Path` in test_api_security.py — faellt
+      # das hier in Sekunden auf: „F821 Undefined name `Path`". Acht Tage
+      # lang hat es niemand gesehen.
+      - name: Linter (Fehler — blockierend)
+        run: ruff check --select F,E9 backend/
+
+      # Der volle Regelsatz meldet derzeit rund 600 Stilfragen, davon allein
+      # 304-mal „moderne Typ-Annotation". Kein einziger Bug. Als Bedingung
+      # waere dieser Lauf von Tag eins an rot, und eine CI, die immer rot
+      # ist, liest niemand mehr. Deshalb nur als Bericht — aufgeraeumt wird
+      # das in eigenen Durchgaengen, nicht nebenbei.
+      - name: Linter (Stil — nur Bericht)
+        continue-on-error: true
+        run: ruff check backend/ --statistics
+
+  # Zweiter Waechter: Das Paket muss sich bauen lassen. Ein SPK, das erst
+  # beim Ausliefern scheitert, faellt sonst niemandem auf.
+  spk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -t mpd-core .
+      - name: Versionsdatei erzeugen (sonst nur vom post-commit-Hook)
+        run: echo "$(tr -d '[:space:]' < backend/product_version.txt).$(git rev-list --count HEAD)" > backend/version.txt
+      - name: Werkzeuge
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends inkscape rsync
+      - name: Paket bauen
+        run: bash spk/build.sh
+      - name: Inhalt pruefen
+        run: |
+          set -e
+          spk=$(ls spk/dist/*.spk)
+          mkdir -p /tmp/p && tar -xf "$spk" -C /tmp/p
+          test -f /tmp/p/INFO || { echo "INFO fehlt"; exit 1; }
+          mkdir -p /tmp/p/i && tar -xzf /tmp/p/package.tgz -C /tmp/p/i
+          if find /tmp/p/i -path '*tests*' -name '*.py' | grep -q .; then
+            echo "FEHLER: Tests im Paket"; exit 1
+          fi
+          echo "OK — $(basename "$spk"), $(du -h "$spk" | cut -f1)"

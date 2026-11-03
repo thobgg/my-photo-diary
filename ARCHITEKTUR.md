@@ -10,12 +10,13 @@ Abgrenzung zu den anderen Dokumenten:
 | `README.de.md` | *Was* ist das, *welche* Dateien gibt es, *wie* setze ich es auf |
 | **`ARCHITEKTUR.md`** (hier) | *Wie* hängt das zusammen, *wo* fasse ich etwas an |
 
-Stand: 19.09.2026. Zeilennummern sind Orientierungswerte, keine Zusagen.
+Stand: 03.11.2026. Zeilennummern sind Orientierungswerte, keine Zusagen.
 
-MPD gibt es als **Kern** (quelloffen, AGPL) und mit den Modulen **MPD Plus**
-(Suche, Stats, Tours, Trails). Was nur mit Plus existiert, ist hier
-mit „(Plus)“ gekennzeichnet; der Kern läuft ohne jede Plus-Datei (Abschnitt 5,
-„Kern und Module“).
+MPD ist quelloffen (AGPL-3.0) und vollständig. Suche, Stats, Tours und
+Trails sind **Module**: eigene Router mit Fachdateien, die der Verwalter je
+Konto freischalten kann (Abschnitt 5 „Kern und Module“, Abschnitt 8
+„Modul-Freischaltung“). *(Bis zum 03.11.2026 gab es sie nur als „MPD Plus“
+mit Lizenz; die Etiketten „(Plus)“ in diesem Dokument sind seither weg.)*
 
 ---
 
@@ -100,8 +101,8 @@ Vier klar getrennte Orte. Die Trennung ist Absicht: Nur der erste ist wertvoll.
 │   ├── .mpd_backups/                  ← 10 letzte album.json-Stände
 │   ├── IMG_0001.jpg.bak               ← Foto-Editor: rollierende Backups
 │   ├── IMG_0001.jpg.bak1               ←   .bak (neuestes) … .bak4, Cap 5
-│   └── .mpd_stats.json                ← EXIF-Cache dieses Albums (Plus: Stats)
-├── .mpd_cache/                        ← (Plus: Stats)
+│   └── .mpd_stats.json                ← EXIF-Cache dieses Albums (Stats)
+├── .mpd_cache/                        ← Stats-Caches
 │   ├── mpd_stats_global.json
 │   ├── mpd_stats_geo.json
 │   └── mpd_geo_coord_cache.json       ← nie löschen: gekaufte Geocoding-Abfragen
@@ -123,9 +124,8 @@ eingehängte Datenordner (`./data`).
 ├── users.json          ← User, Rollen, Argon2id-Hashes, Modul-Freischaltung
 ├── mpd.sqlite          ← sessions, shares, contacts
 ├── mpd-notify.sqlite   ← Benachrichtigungen (+ SQL-Dump daneben, geht ins Backup)
-├── mpd-license.json    ← nur wirksam bei MPD_LICENSE_ENFORCE=1
-├── trails/<user>.sqlite ← Standorthistorie, eine Datei je Nutzer (Plus: Trails)
-├── import/             ← Einlieferungsordner, Google-Zeitachse (Plus: Trails)
+├── trails/<user>.sqlite ← Standorthistorie, eine Datei je Nutzer (Trails)
+├── import/             ← Einlieferungsordner, Google-Zeitachse (Trails)
 ├── mpd-settings.json   ← Instance-Feature-Flags (Sharing an/aus, Demo an/aus)
 └── thumb-cache/
     ├── thumb/ab/ab3f….webp      ← Pipeline A (Abschnitt 6)
@@ -140,7 +140,7 @@ Thumb-Cache baut sich neu auf, Sessions bedeuten nur „alle müssen sich neu
 anmelden". **Unersetzlich sind:**
 
 - `users.json` — Konten, Rollen, Modul-Freischaltung
-- **`trails/`** (Plus) — die Standorthistorie entsteht nie neu; sie muss bei
+- **`trails/`** — die Standorthistorie entsteht nie neu; sie muss bei
   jedem Umzug mit
 - `mpd-settings.json` und `mpd.env.local` — darin stehen Schlüssel und das
   SMTP-Passwort, die nur bei Dritten neu zu beschaffen sind
@@ -151,7 +151,7 @@ den Standortverlauf zur jeweiligen Person.
 
 ### c) Neben dem Code
 
-`backend/mpd_search_index.json` — der Suchindex (Plus: Suche). Wird bei jeder
+`backend/mpd_search_index.json` — der Suchindex (Suche). Wird bei jeder
 Albumänderung über das Ereignis `album_changed` gelöscht und beim nächsten
 Suchen neu gebaut.
 
@@ -258,10 +258,9 @@ main.py            App, 2 Middlewares, Login/Logout, Lifespan
   │    retention.py / keep.py                    Aufräumen, Rettungskopie
   │    geocoder.py                               Ortsname zu GPS (Nominatim)
   │    events.py                                 Kern meldet, Module hören zu
-  │    license.py / rsa_min.py                   Modul-Lizenz, nur bei ENFORCE=1
   │    ratelimit.py                              Querschnitt
-  │    trails_*.py / geo_place.py / gpx_meta.py  (Plus: Trails, Tours)
-  │    tours_index.py / tours_migrate.py         (Plus: Touren überall im Bestand,
+  │    trails_*.py / geo_place.py / gpx_meta.py  (Trails, Tours)
+  │    tours_index.py / tours_migrate.py         (Touren überall im Bestand,
   │                                               Umzug aus tours/ — docs/specs/TOURS.md)
   │
   └─ diary_memories/   Memories: Tagesmeldung „heute vor X Jahren“ (Kern)
@@ -269,11 +268,9 @@ main.py            App, 2 Middlewares, Login/Logout, Lifespan
 
 ### Kern und Module
 
-Der Kern **importiert kein Plus-Modul**. Drei Mechanismen halten das zusammen:
+Der Kern **ruft kein Modul direkt auf**; die Module hängen sich an den
+Kern. Zwei Mechanismen halten das zusammen:
 
-- **Router optional laden:** `main.py` lädt `routers/{stats,search,tours,
-  trails}.py` per `ImportError`-Schutz. Fehlt eine Datei, fehlt nur ihr
-  Endpunkt.
 - **Ereignisse statt Aufrufe:** Der Kern meldet über `core/events.py`
   (`album_changed`, `photo_meta_changed`), Module hängen sich beim eigenen
   Import ein — etwa die Suche, um ihren Index zu verwerfen. Ein Fehler in einem
@@ -281,13 +278,16 @@ Der Kern **importiert kein Plus-Modul**. Drei Mechanismen halten das zusammen:
 - **Nachtjobs im Kern:** `core/scheduler.py` trägt Aufräumen, Rettungskopie und
   Benachrichtigungen; Memories hängt seine Jobs dort an (`add_job()`).
 
-`installed_modules()` in `routers/deps.py` sagt, welche Module liegen;
-`user_modules()` schneidet damit. `test_kern_ohne_module.py` sichert das ab.
-Wer im Kern etwas aus einem Modul braucht, meldet ein Ereignis — nie ein
-Import in die Gegenrichtung.
+`main.py` hängt die Modul-Router wie alle anderen fest ein.
+`test_kern_importiert_keine_module` in `test_events.py` sichert ab, dass
+Kern-Dateien kein Modul importieren. Wer im Kern etwas aus einem Modul
+braucht, meldet ein Ereignis — nie ein Import in die Gegenrichtung. *(Vom
+09.09. bis 03.11.2026 wurden die Router per `ImportError`-Schutz optional
+geladen, weil der öffentliche Kern ohne die Plus-Dateien kam; das ist
+Geschichte.)*
 
-**Die eine Datei, die man gelesen haben muss, ist `routers/deps.py`** (242
-Zeilen). Dort steht das komplette Berechtigungsmodell:
+**Die eine Datei, die man gelesen haben muss, ist `routers/deps.py`** (rund
+430 Zeilen). Dort steht das komplette Berechtigungsmodell:
 
 | Rolle | Shared | Personal |
 |---|---|---|
@@ -317,12 +317,32 @@ heißt: Modul-globale Caches funktionieren, brauchen aber Disziplin.
 | Cache | Ort | Lebensdauer | Invalidierung |
 |---|---|---|---|
 | Albumliste | `_ALBUMS_CACHE` in `albums.py` | 30 s TTL, Key `(user, role)` | `invalidate_albums_cache()` |
-| Suchindex (Plus) | Datei `mpd_search_index.json` | bis zur nächsten Änderung | Ereignis `album_changed` |
+| Suchindex | Datei `mpd_search_index.json` | bis zur nächsten Änderung | Ereignis `album_changed` |
 | Timeline-Index | `_CACHE` in `core/timeline_index.py` | 5 min TTL, je Space | an allen Schreibstellen + TTL |
 | Login-Fehlversuche | `_LOGIN_FAILS` in `main.py` | 5 min gleitend | automatisch |
 | Thumbnails | Platte | bis sich die mtime ändert | implizit über den Schlüssel |
+| Fotostatistik | `.mpd_cache/mpd_stats_global.json` | bis sich der Fotobestand ändert | `album_inventory()` |
+| Textstatistik | `.mpd_cache/mpd_stats_text.json` | bis sich ein `album.json` ändert | `_source_fingerprint()` |
+| Geo | `.mpd_cache/mpd_stats_geo.json` | bis sich der Fotobestand ändert | `_inventory_snapshot()` |
+| Geocoding-Koordinaten | `.mpd_cache/mpd_geo_coord_cache.json` | **nie** — bewusst | keine |
 | Ortsnamen (Lightbox) | `/data/geo_reverse_cache_v4.json` | **nie** — bewusst, auch leere Antworten | keine |
 
+**Die drei Statistik-Caches brauchen verschiedene Signale, und das ist kein
+Zufall.** Wer hier etwas ändert, muss zuerst fragen: *woraus* rechnet dieser
+Cache?
+
+- Die **Fotostatistik** liest die Bilddateien im Ordner, nicht das PDX.
+  Ihr Signal ist deshalb Anzahl und Gesamtgröße der Bilder
+  (`album_inventory` in `stats_scanner.py`). Würde man sie an `album.json`
+  hängen, löste jedes Speichern eines Textes eine komplette EXIF-Auswertung
+  über die ganze Bibliothek aus.
+- Die **Textstatistik** liest ausschließlich `album.json`. Für sie ist genau
+  dessen mtime das richtige Signal — der umgekehrte Fall.
+- **Geo** rechnet aus den Stufe-1-Fotocaches, hängt also am selben
+  Fotobestand wie die Fotostatistik.
+
+Der Koordinaten-Cache wird absichtlich nie entwertet: Jeder Eintrag darin ist
+ein bezahlter MapTiler-Aufruf.
 
 **Beim Schreiben immer die Albumliste entwerten und `album_changed` melden.** Vergisst man
 `invalidate_albums_cache()`, sieht der Nutzer seine Änderung bis zu 30
@@ -529,7 +549,7 @@ Für NAS-Skripte ohne Session, die Benachrichtigungen einliefern
 (`MPD_NOTIFY_PUBLISH_TOKEN`). Ohne gesetzten Token gibt es den Endpunkt nicht
 (404).
 
-**5. Gerätetoken für den Standort-Ingest (`POST /api/trails/ingest`, Plus: Trails)**
+**5. Gerätetoken für den Standort-Ingest (`POST /api/trails/ingest`, Trails)**
 OwnTracks meldet sich per Basic-Auth (Nutzername + Gerätetoken, alternativ
 das MPD-Passwort) oder per `?user=…&token=…` für Clients ohne Basic-Auth.
 `verify_device_token()` in `core/trails_store.py`.
@@ -554,17 +574,18 @@ gleichermaßen.
 
 ### Modul-Freischaltung
 
-Vier Module gehören zu MPD Plus: `tours`, `trails`, `search`, `stats`.
-Drei Schichten entscheiden, ob ein Konto ein Modul benutzen darf,
-alle drei müssen zustimmen:
+Vier Module kann der Verwalter je Konto freischalten: `tours`, `trails`,
+`search`, `stats` (`core/module_keys.py`). Entscheidend ist allein das Feld
+`modules` in `users.json`: **Fehlt das Feld, bekommt das Konto alles**
+(Grandfathering), Admin sowieso. Gepflegt über die Benutzerverwaltung oder
+`manage_users.py set-modules`; `require_module()` in `deps.py` setzt es an
+den Modul-Routern durch. Das Web zeigt ein gesperrtes Modul im Menü mit
+Schloss und erklärt, dass der Verwalter es freischaltet.
 
-1. **Installiert?** `installed_modules()` — liegt die Router-Datei überhaupt da.
-2. **Freigeschaltet?** Das Feld `modules` in `users.json`. **Fehlt das Feld,
-   bekommt das Konto alles** (Grandfathering), Admin sowieso.
-3. **Lizenziert?** Nur bei `MPD_LICENSE_ENFORCE=1`: `core/license.py` prüft
-   eine signierte Lizenzdatei offline und schneidet mit — dann auch beim Admin.
-
-`require_module()` in `deps.py` setzt das an den Modul-Routern durch.
+*(Bis zum 03.11.2026 kamen zwei Schichten dazu: „installiert“ — der
+öffentliche Kern kam ohne die Plus-Dateien — und „lizenziert“ über
+`core/license.py` bei `MPD_LICENSE_ENFORCE=1`. Plus ist aufgegeben, beide
+Schichten sind ausgebaut.)*
 
 Tours ist **soft-gated**: `routers/media.py` hat bewusst **keinen einzigen**
 `require_module`-Guard, deshalb liefert `/api/gpx/…` eingebettete
@@ -587,6 +608,7 @@ tun haben. Wer eine davon anfasst, sollte wissen, welche.
 |---|---|---|
 | **App-Version** | `3.0.448` | `backend/version.txt`: `<Produkt>.<Commit-Zahl>`, Produkt aus `backend/product_version.txt` |
 | **PDX-Format** | `1.5` | `SUPPORTED_PDX_VERSIONS` in `routers/albums.py`, Specs unter `docs/specs/` |
+| **Cache-Formate** | Stats `2.0`, Text `1.1`, Geo `3.2` | je Modul eine Konstante im Kopf der Cache-Datei |
 | **Frontend-Assets** | `album-render.js?v=17` | von Hand in den HTML-Dateien |
 | **Android-APK** | `versionCode 3` / `1.2` | `app/build.gradle.kts` im Wrapper-Projekt |
 
@@ -606,6 +628,13 @@ entschied die Ladereihenfolge. Jetzt gilt: der Badge gehört `theme.js`, die
 Fußzeile `.mpd-version-text` gehört `version-watch.js`, und beide beziehen
 ihren Wert aus `/api/version`.
 
+**Cache-Formate** stehen im Kopf der jeweiligen Cache-Datei und dienen nur
+dazu, alte Stände zu erkennen. Wird das Format geändert, muss die Nummer
+hoch — sonst liest der neue Code alte Dateien als gültig. Achtung: Ein Modul
+kann **mehrere** Schreibstellen haben. `stats_geo.py` schreibt den Cache auch
+im Leerfall (keine GPS-Fotos) an einer zweiten Stelle; die wurde beim Umbau
+auf `inventory` zunächst vergessen, wodurch ein Space ohne GPS-Fotos bei
+jedem Aufruf neu gerechnet hätte.
 
 **Frontend-Assets:** siehe Abschnitt 7, `?v=N` wird von Hand hochgesetzt.
 
@@ -638,6 +667,14 @@ Zeiten für Aufräumen, Rettungskopie und Memories stehen in `mpd.env.example`,
 Tagesmeldung (19:00) und Wochenbericht (sonntags 18:00) fest in
 `core/notify_jobs.py`; alle folgen der Zeitzone des Containers (`TZ`).
 
+**Standorthistorie / Trails** (`routers/trails.py`, `core/trails_store.py`
+und `_derive`/`_places`/`_timeline`). **Eine SQLite-Datei je Nutzer** unter
+`/data/trails/<user>.sqlite` — aus Betriebsgründen, nicht aus Vorliebe:
+Isolation, einzeln sicherbar, einzeln löschbar. OwnTracks liefert direkt an
+`POST /api/trails/ingest`. Quellen (`google`, `dawarich`, `mpd`) stehen
+nebeneinander und bleiben unterscheidbar; die API reicht Rohattribute durch,
+statt sie vorzuverdauen — Leitplanke: bei der Visualisierung offen
+bleiben. Dawarich ist damit abgelöst und gestoppt.
 
 ### Der HTTP-Vertrag zur nativen App
 
@@ -697,6 +734,7 @@ Parallelimplementierung.
 | Neue Benachrichtigungsart | `core/notify_jobs.py` (Fan-out) → `core/notifydb.py` → `routers/notify.py` |
 | Nachtjob | `core/scheduler.py` (Kern) bzw. `add_job()` aus dem Modul |
 | Kern soll ein Modul benachrichtigen | Ereignis in `core/events.py`, Modul hängt sich per `subscribe()` ein |
+| Trails: Abfrage/Ansicht | `core/trails_store.py` (SQL) → ggf. `_derive`/`_places` → `routers/trails.py` |
 | Am Entwickler-Handbuch | `docs/handbook.html` — geht per `COPY` ins Image, **braucht einen Neubau** (`docker compose up -d --build`) |
 
 ---
@@ -716,5 +754,11 @@ Damit niemand Zeit verliert, weil etwas falsch aussieht:
   `.pyc`-Dateien von einer anderen Python-Version enthalten.
 - `/api/version` liefert `build_date` aus dem größten mtime der `.py`-Dateien.
   Auf einem CIFS-Mount kann das sprunghaft aussehen.
+- `/trail` ist seit 05.09.2026 nur noch eine 302-Weiterleitung auf `/trails`.
+  Früher zeigte die Route auf eine Datei im Dawarich-Volume außerhalb des
+  Projekts, und es gab eine zweite, nie ausgelieferte Kopie unter
+  `frontend/mpd-trail.html`. **Beide Dateien sind weg**, Dawarich ist
+  abgelöst. Wer ältere Notizen über „zwei Kopien, per md5sum abgleichen"
+  liest: erledigt, nicht mehr anwendbar.
 - `httpx` ist in `requirements-dev.txt` auf `0.27.2` gepinnt. Neuere Versionen
   brechen die FastAPI-Testclients. Nicht „aufräumen".

@@ -2,8 +2,8 @@
 routers/memories.py
 My Photo Diary v2 – DiaryMemories endpoints (session-based)
 
-GET /api/memories
-GET /api/memories-thumb/{album}/{filename}
+GET  /api/memories
+GET  /api/memories-thumb/{album}/{filename}
 
 Die Web-Seite /memories und der MEMORIES_TOKEN-Bypass der alten
 Extra-APK wurden am 03.09.2026 entfernt — Erinnerungen zeigt die
@@ -225,3 +225,4 @@ async def get_memories_thumbnail(
         media_type = "image/jpeg",
         headers    = {"Cache-Control": cache},
     )
+

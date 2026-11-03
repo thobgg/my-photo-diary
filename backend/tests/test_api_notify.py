@@ -164,3 +164,29 @@ def test_publish_leerer_inhalt_400(client, monkeypatch):
     r = client.post("/api/notify/publish", json={"payload": {}},
                     headers={"X-Publish-Token": "geheim"})
     assert r.status_code == 400
+
+
+def test_ab_null_kommen_die_neuesten_nicht_die_aeltesten(client, login):
+    """13.10.2026: Die Android-App fragt im Hintergrund immer since=0. Bei
+    mehr als 100 Meldungen bekam sie nur die aeltesten — die heutige
+    Memories-Meldung war nie dabei. Jetzt: since=0 → die neuesten 100,
+    aufsteigend; mit Cursor weiter von alt nach neu."""
+    login()
+    dev = uuid.uuid4().hex
+    assert _register(client, dev).status_code == 200
+    ids = [notifydb.notify(recipient=ADMIN[0], type="alert", title="Kies", body=f"#{i}")
+           for i in range(130)]
+    heute = notifydb.notify(recipient=ADMIN[0], type="memories",
+                            title="My Photo Diary", body="Heute vor 6 Jahren")
+
+    got = [n["id"] for n in client.get(f"/api/notify/pull?device_id={dev}&since=0")
+           .json()["notifications"]]
+    assert len(got) == 100
+    assert got[-1] == heute                       # die neueste ist dabei
+    assert got == sorted(got)                     # aufsteigend wie bisher
+    assert ids[0] not in got                      # die aeltesten fallen raus
+
+    # Mit Cursor: weiter von alt nach neu, ab der Stelle
+    got = [n["id"] for n in client.get(f"/api/notify/pull?device_id={dev}&since={ids[9]}")
+           .json()["notifications"]]
+    assert got[0] == ids[10] and len(got) == 100

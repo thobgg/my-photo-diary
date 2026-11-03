@@ -485,8 +485,9 @@ footer.handbook-foot strong { color:var(--mid); }
         <li><a href="#mod-photoedit"><span class="lang-inline lang-de">Foto-Editor</span><span class="lang-inline lang-en">Photo editor</span></a></li>
         <li><a href="#mod-notify"><span class="lang-inline lang-de">Benachrichtigungen</span><span class="lang-inline lang-en">Notifications</span></a></li>
         <li><a href="#mod-companion">Companion</a></li>
-        <li><a href="#mod-settings"><span class="lang-inline lang-de">Einstellungen, Lizenz</span><span class="lang-inline lang-en">Settings, license</span></a></li>
+        <li><a href="#mod-settings"><span class="lang-inline lang-de">Einstellungen</span><span class="lang-inline lang-en">Settings</span></a></li>
         <li><a href="#mod-memories">Memories</a></li>
+        <li><a href="#mod-plus"><span class="lang-inline lang-de">Suche, Stats, Tours, Trails</span><span class="lang-inline lang-en">Search, stats, tours, trails</span></a></li>
       </ol>
     </li>
     <li><a href="#datamodel"><span class="lang-inline lang-de">Datenmodell</span><span class="lang-inline lang-en">Data model</span></a></li>
@@ -507,13 +508,13 @@ footer.handbook-foot strong { color:var(--mid); }
     <h1>Ein Foto-Tagebuch auf der eigenen NAS — <em>und wie es gebaut ist</em>.</h1>
     <p class="lede">Dieses Handbuch beschreibt MPD aus Entwicklersicht: Architektur, Bereiche, Datenmodell und Betrieb. Es folgt dem Code, nicht dem Prospekt.</p>
     <p>MPD macht aus Foto-Ordnern Tagebücher — Fotos, Texte, Karten, Touren, Ton und Dokumente in einer Reihenfolge, die ein Mensch festlegt. Es läuft in einem Docker-Container auf einer Synology-NAS oder jedem Linux-Rechner mit Docker. Python/FastAPI im Backend, reines HTML/CSS/JavaScript im Frontend, kein Build-Schritt.</p>
-    <p>MPD gibt es als quelloffenen <strong>Kern</strong> (AGPL-3.0) und mit den Modulen <strong>MPD Plus</strong> (Suche, Stats, Tours, Trails). Dieses Handbuch beschreibt den Kern; wo ein Plus-Modul ins Spiel kommt, steht es dabei.</p>
+    <p>MPD ist quelloffen (AGPL-3.0), vollständig und ohne Bezahlausgabe. Suche, Stats, Tours und Trails sind <strong>Module</strong>: eigene Router mit eigenen Fachdateien, die der Verwalter je Konto freischalten kann (Abschnitt 4.10).</p>
   </div>
   <div class="lang-block lang-en">
     <h1>A photo diary on your own NAS — <em>and how it is built</em>.</h1>
     <p class="lede">This handbook describes MPD from a developer's angle: architecture, areas, data model and operations. It follows the code, not the brochure.</p>
     <p>MPD turns photo folders into diaries — photos, text, maps, tours, audio and documents in an order a person chooses. It runs in one Docker container on a Synology NAS or any Linux machine with Docker. Python/FastAPI in the backend, plain HTML/CSS/JavaScript in the frontend, no build step.</p>
-    <p>MPD comes as an open-source <strong>core</strong> (AGPL-3.0) and with the <strong>MPD Plus</strong> modules (search, stats, tours, trails). This handbook describes the core; where a Plus module comes into play, it says so.</p>
+    <p>MPD is open source (AGPL-3.0), complete, with no paid edition. Search, stats, tours and trails are <strong>modules</strong>: separate routers with their own files, which the administrator can enable per account (section 4.10).</p>
   </div>
 
   <div class="hero-meta">
@@ -618,8 +619,7 @@ MPD_THUMB_SWEEP=0                     # 1 = really delete orphaned thumbnails
 
 # Optional
 MPD_DEMO=0                            # /demo-login only exists with 1 + MPD_DEMO_PASSWORD
-MPD_NOTIFY_PUBLISH_TOKEN=             # POST /api/notify/publish for NAS scripts
-MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</code></pre>
+MPD_NOTIFY_PUBLISH_TOKEN=             # POST /api/notify/publish for NAS scripts</code></pre>
 
 <h3 id="qs-users"><span class="lang-inline lang-de">2.3 Konten und Rollen</span><span class="lang-inline lang-en">2.3 Accounts and roles</span></h3>
 <div class="lang-block lang-de">
@@ -648,10 +648,10 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
   </tbody>
 </table>
 <div class="lang-block lang-de">
-  <p><em>Beitragen</em> heißt hochladen, einsortieren und unreferenzierten Ausschuss löschen; <em>kuratieren</em> heißt Alben anlegen, gestalten, löschen. Der persönliche Bereich ist für alle anderen unsichtbar, auch für den Admin. Zwei Schalter je Konto in <code>users.json</code>: <code>may_share</code> (Teilen nach außen) und <code>modules</code> (Plus-Module).</p>
+  <p><em>Beitragen</em> heißt hochladen, einsortieren und unreferenzierten Ausschuss löschen; <em>kuratieren</em> heißt Alben anlegen, gestalten, löschen. Der persönliche Bereich ist für alle anderen unsichtbar, auch für den Admin. Zwei Schalter je Konto in <code>users.json</code>: <code>may_share</code> (Teilen nach außen) und <code>modules</code> (Module je Konto).</p>
 </div>
 <div class="lang-block lang-en">
-  <p><em>Contribute</em> means upload, file and delete unreferenced leftovers; <em>curate</em> means create, design and delete albums. The personal space is invisible to everyone else, the admin included. Two per-account switches in <code>users.json</code>: <code>may_share</code> (sharing outside) and <code>modules</code> (Plus modules).</p>
+  <p><em>Contribute</em> means upload, file and delete unreferenced leftovers; <em>curate</em> means create, design and delete albums. The personal space is invisible to everyone else, the admin included. Two per-account switches in <code>users.json</code>: <code>may_share</code> (sharing outside) and <code>modules</code> (modules per account).</p>
 </div>
 
 <!-- ════════════════════════════════════════════════════════════════════════ -->
@@ -782,22 +782,20 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
 
 <h3 id="arch-core"><span class="lang-inline lang-de">3.4 Kern und Module</span><span class="lang-inline lang-en">3.4 Core and modules</span></h3>
 <div class="lang-block lang-de">
-  <p>Der Kern <strong>importiert kein Plus-Modul</strong> und läuft ohne jede Plus-Datei. Drei Mechanismen halten das zusammen:</p>
+  <p>Der Kern <strong>ruft kein Modul direkt auf</strong>; Module hängen sich an den Kern. Zwei Mechanismen halten das zusammen:</p>
   <ul>
-    <li><strong>Router optional:</strong> <code>main.py</code> lädt <code>routers/{memories,stats,search,tours,trails}.py</code> mit <code>ImportError</code>-Schutz. Fehlt eine Datei, fehlt nur ihr Endpunkt; das Log sagt <em>„Modul … nicht mitgeliefert“</em>.</li>
     <li><strong>Ereignisse statt Aufrufe:</strong> <code>core/events.py</code>. Der Kern meldet <code>album_changed</code> und <code>photo_meta_changed</code>; ein Modul hängt sich beim eigenen Import mit <code>subscribe()</code> ein. Handler laufen synchron, ein Fehler wird geloggt, nie geworfen — ein kaputtes Modul lässt keinen Album-Save scheitern.</li>
     <li><strong>Nachtjobs im Kern:</strong> <code>core/scheduler.py</code> ist die eine APScheduler-Instanz. Module hängen ihre Jobs mit <code>add_job()</code> an.</li>
   </ul>
-  <p>Ob ein Konto ein Modul benutzen darf, entscheiden drei Schichten, die alle zustimmen müssen: <strong>installiert</strong> (<code>installed_modules()</code>), <strong>freigeschaltet</strong> (<code>modules</code> in <code>users.json</code>; fehlt das Feld: alle) und — nur bei <code>MPD_LICENSE_ENFORCE=1</code> — <strong>lizenziert</strong> (<code>core/license.py</code>). Das Web zeigt gesperrte Module mit Schloss und einer Erklärung; <code>/api/version</code> meldet <code>edition: "core"</code>, wenn kein Modul liegt.</p>
+  <p>Ob ein Konto ein Modul benutzen darf, entscheidet <code>modules</code> in <code>users.json</code> (fehlt das Feld: alle; Admin: immer alle), durchgesetzt von <code>require_module()</code> in <code>routers/deps.py</code>. Das Web zeigt gesperrte Module mit Schloss und einer Erklärung. <em>(Bis zum 03.11.2026 kamen zwei Schichten dazu: „installiert“ für den Kern ohne Plus-Dateien und „lizenziert“ für MPD Plus. Beides ist ausgebaut.)</em></p>
 </div>
 <div class="lang-block lang-en">
-  <p>The core <strong>imports no Plus module</strong> and runs without any Plus file. Three mechanisms keep it that way:</p>
+  <p>The core <strong>never calls a module directly</strong>; modules attach to the core. Two mechanisms keep it that way:</p>
   <ul>
-    <li><strong>Optional routers:</strong> <code>main.py</code> loads <code>routers/{memories,stats,search,tours,trails}.py</code> guarded by <code>ImportError</code>. A missing file only removes its endpoints; the log says <em>“module … not shipped”</em>.</li>
     <li><strong>Events instead of calls:</strong> <code>core/events.py</code>. The core emits <code>album_changed</code> and <code>photo_meta_changed</code>; a module subscribes on its own import with <code>subscribe()</code>. Handlers run synchronously; an error is logged, never raised — a broken module cannot fail an album save.</li>
     <li><strong>Night jobs in the core:</strong> <code>core/scheduler.py</code> is the one APScheduler instance. Modules attach their jobs with <code>add_job()</code>.</li>
   </ul>
-  <p>Whether an account may use a module is decided by three layers that must all agree: <strong>installed</strong> (<code>installed_modules()</code>), <strong>enabled</strong> (<code>modules</code> in <code>users.json</code>; missing field: all) and — only with <code>MPD_LICENSE_ENFORCE=1</code> — <strong>licensed</strong> (<code>core/license.py</code>). The web shows locked modules with a lock and an explanation; <code>/api/version</code> reports <code>edition: "core"</code> when no module is installed.</p>
+  <p>Whether an account may use a module is decided by <code>modules</code> in <code>users.json</code> (missing field: all; admin: always all), enforced by <code>require_module()</code> in <code>routers/deps.py</code>. The web shows locked modules with a lock and an explanation. <em>(Until 2026-11-03 two more layers applied: “installed” for the core without Plus files and “licensed” for MPD Plus. Both are gone.)</em></p>
 </div>
 
 <h3 id="arch-i18n">3.5 i18n</h3>
@@ -841,7 +839,7 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
   <tbody>
     <tr><td><span class="method m-post">POST</span></td><td><code>/api/login</code></td><td><span class="lang-inline lang-de">Anmelden; <code>want_token</code> für die App</span><span class="lang-inline lang-en">sign in; <code>want_token</code> for the app</span></td></tr>
     <tr><td><span class="method m-post">POST</span></td><td><code>/api/logout</code></td><td><span class="lang-inline lang-de">Sitzung beenden</span><span class="lang-inline lang-en">end session</span></td></tr>
-    <tr><td><span class="method m-get">GET</span></td><td><code>/api/whoami</code></td><td><span class="lang-inline lang-de">Konto, Rolle, <code>modules</code>, <code>rights</code>, Lizenz</span><span class="lang-inline lang-en">account, role, <code>modules</code>, <code>rights</code>, license</span></td></tr>
+    <tr><td><span class="method m-get">GET</span></td><td><code>/api/whoami</code></td><td><span class="lang-inline lang-de">Konto, Rolle, <code>modules</code>, <code>rights</code></span><span class="lang-inline lang-en">account, role, <code>modules</code>, <code>rights</code></span></td></tr>
     <tr><td><span class="method m-post">POST</span></td><td><code>/api/account/change-password</code></td><td><span class="lang-inline lang-de">eigenes Passwort ändern (mind. 12 Zeichen)</span><span class="lang-inline lang-en">change own password (min. 12 chars)</span></td></tr>
     <tr><td><span class="method m-get">GET</span></td><td><code>/api/admin/users</code></td><td>admin</td></tr>
     <tr><td><span class="method m-post">POST</span></td><td><code>/api/admin/users</code></td><td><span class="lang-inline lang-de">admin: anlegen</span><span class="lang-inline lang-en">admin: create</span></td></tr>
@@ -980,15 +978,13 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
   <p><code>routers/companion.py</code>, <code>js/companion.js</code>. Suggests three stylistic variants of <em>one</em> text block — no new facts, no invented places or feelings; the system prompt is <code>_SYSTEM_PROMPT</code>. Providers <code>anthropic</code>, <code>groq</code>, <code>mistral</code> or <code>gemini</code>, key in the settings dialog (Anthropic also <code>ANTHROPIC_API_KEY</code>). Off without a key; blocked for demo; 60 calls per hour and account. Photos and GPS never leave the house.</p>
 </div>
 
-<h3 id="mod-settings"><span class="lang-inline lang-de">4.8 Einstellungen und Lizenz</span><span class="lang-inline lang-en">4.8 Settings and license</span></h3>
+<h3 id="mod-settings"><span class="lang-inline lang-de">4.8 Einstellungen</span><span class="lang-inline lang-en">4.8 Settings</span></h3>
 <div class="lang-block lang-de">
   <p><code>core/settings.py</code> — <code>/data/mpd-settings.json</code>, <code>0600</code>, atomar, mtime-Cache; unbekannte Schlüssel werden ignoriert, fehlende fallen auf <code>_DEFAULTS</code> zurück. Schalter: <code>share_enabled</code>, <code>demo_enabled</code>, <code>memories_push_enabled</code>; dazu Companion (<code>companion_provider</code>, <code>companion_api_key</code>) und SMTP (<code>smtp_*</code>, ein leeres Passwort beim Speichern heißt „unverändert“). Nur Admins lesen die sensiblen Werte, und nur maskiert.</p>
-  <p><code>core/license.py</code> — signierte Lizenzdatei, <strong>offline</strong> geprüft (RSA-2048, reine Standardbibliothek in <code>core/rsa_min.py</code>), kein Aktivierungsserver. Einspielen im Dialog „MPD Plus“ (<code>POST</code>/<code>DELETE /api/settings/license</code>). Wirkt nur mit <code>MPD_LICENSE_ENFORCE=1</code>.</p>
   <p><code>/verbinden</code> zeigt die Serveradresse als QR-Code (<code>mpd://setup?url=…</code>) für die App, gezeichnet von <code>core/qr_min.py</code> ohne Internet.</p>
 </div>
 <div class="lang-block lang-en">
   <p><code>core/settings.py</code> — <code>/data/mpd-settings.json</code>, <code>0600</code>, atomic, mtime cache; unknown keys are ignored, missing ones fall back to <code>_DEFAULTS</code>. Switches: <code>share_enabled</code>, <code>demo_enabled</code>, <code>memories_push_enabled</code>; plus companion (<code>companion_provider</code>, <code>companion_api_key</code>) and SMTP (<code>smtp_*</code>; an empty password on save means "unchanged"). Only admins read the sensitive values, and only masked.</p>
-  <p><code>core/license.py</code> — signed license file, checked <strong>offline</strong> (RSA-2048, standard library only in <code>core/rsa_min.py</code>), no activation server. Install it in the "MPD Plus" dialog (<code>POST</code>/<code>DELETE /api/settings/license</code>). Effective only with <code>MPD_LICENSE_ENFORCE=1</code>.</p>
   <p><code>/verbinden</code> shows the server address as a QR code (<code>mpd://setup?url=…</code>) for the app, drawn by <code>core/qr_min.py</code> without internet.</p>
 </div>
 
@@ -1014,6 +1010,22 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
   </ul>
 </div>
 
+<h3 id="mod-plus"><span class="lang-inline lang-de">4.10 Module: Suche, Stats, Tours, Trails</span><span class="lang-inline lang-en">4.10 Modules: search, stats, tours, trails</span></h3>
+<div class="lang-block lang-de">
+  <p>Vier Bereiche, die der Verwalter je Konto freischalten kann (<code>modules</code> in <code>users.json</code>; fehlt das Feld, ist alles frei; <code>require_module()</code> in <code>routers/deps.py</code> setzt es durch). Jedes Modul ist ein Router plus Fachdateien und hängt sich über <code>core/events.py</code> bzw. <code>core/scheduler.add_job()</code> ein — der Kern ruft kein Modul direkt. <em>(Bis zum 03.11.2026 waren das die Module von „MPD Plus“ mit Lizenzprüfung; das ist Geschichte.)</em></p>
+</div>
+<div class="lang-block lang-en">
+  <p>Four areas the administrator can enable per account (<code>modules</code> in <code>users.json</code>; a missing field means everything is enabled; <code>require_module()</code> in <code>routers/deps.py</code> enforces it). Each module is a router plus its own files and attaches through <code>core/events.py</code> or <code>core/scheduler.add_job()</code> — the core never calls a module directly. <em>(Until 2026-11-03 these were the "MPD Plus" modules with a license check; that is history.)</em></p>
+</div>
+<table>
+  <thead><tr><th><span class="lang-inline lang-de">Modul</span><span class="lang-inline lang-en">Module</span></th><th><span class="lang-inline lang-de">Dateien</span><span class="lang-inline lang-en">Files</span></th><th><span class="lang-inline lang-de">Kurz</span><span class="lang-inline lang-en">In short</span></th></tr></thead>
+  <tbody>
+    <tr><td>Search</td><td><code>routers/search.py</code></td><td><span class="lang-inline lang-de">Volltext, Umlaut-normalisiert, Index als Datei im State-Ordner, verworfen bei <code>album_changed</code></span><span class="lang-inline lang-en">full text, umlaut-normalized, index file in the state dir, dropped on <code>album_changed</code></span></td></tr>
+    <tr><td>Stats</td><td><code>routers/stats.py</code>, <code>stats_scanner.py</code>, <code>stats_text.py</code>, <code>stats_geo.py</code></td><td><span class="lang-inline lang-de">Auswertungen, Heatmap; Caches unter <code>.mpd_cache/</code> je Bestand</span><span class="lang-inline lang-en">dashboards, heatmap; caches under <code>.mpd_cache/</code> per collection</span></td></tr>
+    <tr><td>Tours</td><td><code>routers/tours.py</code>, <code>core/tours_index.py</code>, <code>core/tours_migrate.py</code>, <code>core/gpx_meta.py</code></td><td><span class="lang-inline lang-de">GPX-Sammlung (liegt seit 3.0.488 in Jahres- und Albumordnern, nicht mehr in <code>tours/</code>); eingebettete Tour-Elemente laufen über <code>/api/gpx</code> im Kern weiter (soft-gated)</span><span class="lang-inline lang-en">GPX library (since 3.0.488 in year and album folders, no longer in <code>tours/</code>); embedded tour elements keep working through <code>/api/gpx</code> in the core (soft-gated)</span></td></tr>
+    <tr><td>Trails</td><td><code>routers/trails.py</code>, <code>core/trails_*.py</code>, <code>core/geo_place.py</code></td><td><span class="lang-inline lang-de">Standorthistorie, eine SQLite je Konto unter <code>/data/trails/</code>; OwnTracks-Ingest, Google-Zeitachse, Monatsarchiv; nie neu erzeugbar</span><span class="lang-inline lang-en">location history, one SQLite per account under <code>/data/trails/</code>; OwnTracks ingest, Google timeline, monthly archive; never re-creatable</span></td></tr>
+  </tbody>
+</table>
 
 <!-- ════════════════════════════════════════════════════════════════════════ -->
 <!-- 5. DATENMODELL                                                           -->
@@ -1086,7 +1098,7 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
     <tr><td><code>/data/mpd-notify.sqlite</code></td><td><code>devices</code>, <code>notifications</code>, <code>digest_journal</code></td><td><span class="lang-inline lang-de">harmlos</span><span class="lang-inline lang-en">harmless</span></td></tr>
     <tr><td><code>/data/thumb-cache/</code></td><td><span class="lang-inline lang-de">Vorschaubilder</span><span class="lang-inline lang-en">thumbnails</span></td><td><span class="lang-inline lang-de">baut sich neu auf</span><span class="lang-inline lang-en">rebuilds itself</span></td></tr>
     <tr><td><code>/data/state/</code></td><td><span class="lang-inline lang-de">Log, Suchindex</span><span class="lang-inline lang-en">log, search index</span></td><td><span class="lang-inline lang-de">harmlos</span><span class="lang-inline lang-en">harmless</span></td></tr>
-    <tr><td><code>/data/trails/</code></td><td><span class="lang-inline lang-de">Standorthistorie (Plus)</span><span class="lang-inline lang-en">location history (Plus)</span></td><td><strong><span class="lang-inline lang-de">unersetzlich</span><span class="lang-inline lang-en">irreplaceable</span></strong></td></tr>
+    <tr><td><code>/data/trails/</code></td><td><span class="lang-inline lang-de">Standorthistorie</span><span class="lang-inline lang-en">location history</span></td><td><strong><span class="lang-inline lang-de">unersetzlich</span><span class="lang-inline lang-en">irreplaceable</span></strong></td></tr>
   </tbody>
 </table>
 
@@ -1108,11 +1120,11 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
 </table>
 <div class="lang-block lang-de">
   <p>Alle Zeiten in der Zeitzone des Containers — ohne <code>TZ</code> ist das UTC, und alles läuft im Sommer zwei Stunden später. Das Paket übernimmt die Zeitzone aus DSM.</p>
-  <p><strong>Rettungskopie</strong> (<code>core/keep.py</code>): legt nach <code>&lt;Foto-Ordner&gt;/.mpd-keep/</code>, was eine Deinstallation sonst mitnähme — beim Admin Konten, Einstellungen und Schlüssel (<code>0600</code>), bei jeder Person ihren Standortverlauf (Plus), dazu eine <code>LIESMICH.txt</code>. Der führende Punkt hält den Ordner aus Alben, Durchlauf und Aufräum-Bericht heraus.</p>
+  <p><strong>Rettungskopie</strong> (<code>core/keep.py</code>): legt nach <code>&lt;Foto-Ordner&gt;/.mpd-keep/</code>, was eine Deinstallation sonst mitnähme — beim Admin Konten, Einstellungen und Schlüssel (<code>0600</code>), bei jeder Person ihren Standortverlauf, dazu eine <code>LIESMICH.txt</code>. Der führende Punkt hält den Ordner aus Alben, Durchlauf und Aufräum-Bericht heraus.</p>
 </div>
 <div class="lang-block lang-en">
   <p>All times in the container's time zone — without <code>TZ</code> that is UTC, and everything runs two hours late in summer. The package takes the time zone from DSM.</p>
-  <p><strong>Rescue copy</strong> (<code>core/keep.py</code>): writes to <code>&lt;photo folder&gt;/.mpd-keep/</code> what an uninstall would otherwise take along — for the admin: accounts, settings and keys (<code>0600</code>); for each person: their location history (Plus); plus a <code>LIESMICH.txt</code>. The leading dot keeps the folder out of albums, inbox and clean-up report.</p>
+  <p><strong>Rescue copy</strong> (<code>core/keep.py</code>): writes to <code>&lt;photo folder&gt;/.mpd-keep/</code> what an uninstall would otherwise take along — for the admin: accounts, settings and keys (<code>0600</code>); for each person: their location history; plus a <code>LIESMICH.txt</code>. The leading dot keeps the folder out of albums, inbox and clean-up report.</p>
 </div>
 
 <h3><span class="lang-inline lang-de">6.2 Logs, Neustart, Update</span><span class="lang-inline lang-en">6.2 Logs, restart, update</span></h3>
@@ -1142,7 +1154,7 @@ MPD_LICENSE_ENFORCE=0                 # 1 = Plus modules need a license file</co
     <tr><td><span class="lang-inline lang-de">Vorschaubilder veraltet oder fehlen massenhaft</span><span class="lang-inline lang-en">thumbnails stale or missing en masse</span></td><td><span class="lang-inline lang-de">mtime geändert (Kopierwerkzeug ohne Zeitstempel)</span><span class="lang-inline lang-en">mtime changed (copy tool not preserving timestamps)</span></td><td><span class="lang-inline lang-de">Log, Zeilen <code>library_warmer</code></span><span class="lang-inline lang-en">log, lines <code>library_warmer</code></span></td></tr>
     <tr><td><span class="lang-inline lang-de">Nachtjob zur falschen Zeit</span><span class="lang-inline lang-en">night job at the wrong time</span></td><td><span class="lang-inline lang-de">Container in UTC</span><span class="lang-inline lang-en">container in UTC</span></td><td><code>TZ</code>, <span class="lang-inline lang-de">Zeitstempel im Log</span><span class="lang-inline lang-en">log timestamps</span></td></tr>
     <tr><td><span class="lang-inline lang-de">Freigabelink → 404</span><span class="lang-inline lang-en">share link → 404</span></td><td><span class="lang-inline lang-de">widerrufen, abgelaufen, Foto gesperrt</span><span class="lang-inline lang-en">revoked, expired, photo locked</span></td><td><code>scripts/share_admin.py</code></td></tr>
-    <tr><td><span class="lang-inline lang-de">Menüpunkt mit Schloss</span><span class="lang-inline lang-en">menu item with a lock</span></td><td><span class="lang-inline lang-de">Modul nicht installiert, nicht freigeschaltet oder nicht lizenziert</span><span class="lang-inline lang-en">module not installed, not enabled or not licensed</span></td><td><code>/api/whoami</code> → <code>modules</code></td></tr>
+    <tr><td><span class="lang-inline lang-de">Menüpunkt mit Schloss</span><span class="lang-inline lang-en">menu item with a lock</span></td><td><span class="lang-inline lang-de">Modul für dieses Konto nicht freigeschaltet</span><span class="lang-inline lang-en">module not enabled for this account</span></td><td><code>/api/whoami</code> → <code>modules</code></td></tr>
     <tr><td><span class="lang-inline lang-de">Löschen ohne Papierkorb</span><span class="lang-inline lang-en">delete without recycle bin</span></td><td><span class="lang-inline lang-de">kein <code>#recycle</code> (Docker-Volume, Papierkorb der Freigabe aus)</span><span class="lang-inline lang-en">no <code>#recycle</code> (Docker volume, share recycle bin off)</span></td><td><code>/api/recycle-status/{space}</code></td></tr>
   </tbody>
 </table>

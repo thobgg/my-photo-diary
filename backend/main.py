@@ -174,10 +174,7 @@ async def lifespan(app: FastAPI):
     # daraus neu aufbaubar. Läuft in einem Thread, blockiert die Loop nicht.
     async def _trails_export_loop():
         from config import TRAILS_EXPORT_HOUR
-        try:
-            from core import trails_store
-        except ImportError:
-            return            # Modul nicht mitgeliefert — kein Nachtlauf noetig
+        from core import trails_store
         while True:
             now = datetime.now()
             nxt = now.replace(hour=TRAILS_EXPORT_HOUR, minute=0, second=0, microsecond=0)
@@ -219,10 +216,7 @@ async def lifespan(app: FastAPI):
             return
         async with _places_lock:
             try:
-                try:
-                    from core import trails_places
-                except ImportError:
-                    return    # Modul nicht mitgeliefert — nichts zu benennen
+                from core import trails_places
                 benannt = await asyncio.to_thread(trails_places.backfill_all)
                 if benannt:
                     logger.info("Trails Ortsnamen (%s): %s", anlass, benannt)
@@ -256,7 +250,11 @@ async def lifespan(app: FastAPI):
 _PUBLIC_PATHS = frozenset({"/api/login", "/login", "/favicon.ico", "/apple-touch-icon.png", "/manifest.webmanifest", "/api/version", "/api/notify/publish", "/api/trails/ingest"})
 # Public path *prefixes*. /share/ is the magic-link viewer (its own auth via
 # token). /static, /js, /css, /fonts, /img/brand are static assets.
-_PUBLIC_PREFIXES = ("/static/", "/share/", "/contrib/", "/js/", "/css/", "/fonts/", "/img/brand/")
+# /paketquelle/: Synology-Paketquelle (routers/paketquelle.py) —
+# ohne Session, weil das Paket-Zentrum keine hat; die Pruefung „nur
+# Heimnetz, kein Proxy" steht im Router selbst.
+_PUBLIC_PREFIXES = ("/static/", "/share/", "/contrib/", "/js/", "/css/", "/fonts/", "/img/brand/",
+                    "/paketquelle/")
 
 # Pfade, die trotz gesetztem must_change_password-Flag erreichbar bleiben
 # (die Seite selbst, die Änderungs-API, Abmelden und die Statusabfrage,
@@ -601,16 +599,11 @@ async def api_version():
         "build": BUILD,
         "build_date": datetime.fromtimestamp(backend_mtime).strftime("%Y-%m-%d") if backend_mtime else "",
         "build_token": int(build_token),
-        # 19.09.2026: "core" = keine Plus-Datei installiert (oeffentlicher
-        # Kern), sonst "plus". Aus dem laufenden Code, nicht aus dem Bau —
-        # so kann die Angabe nicht falsch sein, auch nach einem Umbau.
-        "edition": _edition(),
+        # 19.09.2026 bis 03.11.2026 gab es zwei Ausgaben ("core" ohne die
+        # Plus-Dateien, sonst "plus"). Seit alles frei ist, gibt es eine;
+        # das Feld bleibt fuer Clients, die es lesen (Fusszeile, App).
+        "edition": "full",
     }
-
-
-def _edition() -> str:
-    from routers.deps import installed_modules
-    return "plus" if installed_modules() else "core"
 
 
 @app.get("/api/whoami")
@@ -619,7 +612,6 @@ async def api_whoami(request: Request):
     from routers.deps import user_modules, user_rights
     token = request_token(request)
     session = get_session(token)
-    from core.license import license_info
     from config import MPD_BASE_URL, MPD_BASE_URL_CONFIGURED
     return {
         "user": session.user,
@@ -631,8 +623,6 @@ async def api_whoami(request: Request):
         # Regeln nicht nachbauen muessen. Nur fuer die Anzeige; durchgesetzt
         # wird weiterhin an jedem Endpunkt (siehe deps.user_rights).
         "rights": user_rights(session),
-        # Additiv 09/2026: Lizenzstatus (Basis frei, Module kosten)
-        "license": license_info(),
         # Additiv 04.09.2026: Erstanmelde-Zwangswechsel — Web und App
         # leiten damit auf die Passwort-Änderung.
         "must_change_password": bool(
@@ -679,23 +669,19 @@ app.include_router(timeline_router.router)
 app.include_router(photos_geo_router.router)
 app.include_router(memories_router.router)
 
-# Module — duerfen fehlen (Block A, 09.09.2026). Der Kern importiert sie
-# nicht mehr (core/events); fehlt die Datei, fehlt der Router, und
-# require_module() liefert fuer den Schluessel ohnehin 403. Welche Module
-# geladen sind, steht beim Start im Log.
-import importlib as _importlib
-_LOADED_MODULES = []
-for _mod in ("stats", "search", "tours", "trails"):
-    try:
-        _m = _importlib.import_module(f"routers.{_mod}")
-        app.include_router(_m.router)
-        _LOADED_MODULES.append(_mod)
-    except ImportError as _e:
-        # Fehlt die Datei, ist das der Normalfall des oeffentlichen Kerns
-        # (19.09.2026) — eine Zeile reicht. Laut wird es nur, wenn die Datei
-        # DA ist und trotzdem nicht laedt: dann fehlt ihr etwas.
-        if getattr(_e, "name", None) == f"routers.{_mod}":
-            logger.info("Modul %s nicht mitgeliefert", _mod)
-        else:
-            logger.warning("Modul %s nicht geladen: %s", _mod, _e)
-logger.info("Module geladen: %s", ", ".join(_LOADED_MODULES) or "keine")
+# Module. Vom 09.09. bis zum 03.11.2026 wurden sie per ImportError-Schutz
+# optional geladen, weil der oeffentliche Kern ohne die Plus-Dateien kam.
+# Seit alles frei ist, gehoeren sie fest dazu; wer sie je Konto sperren
+# will, tut das ueber `modules` in users.json (require_module in deps).
+# Die Entkopplung ueber core/events bleibt — sie ist gute Architektur,
+# nicht nur Verkaufstechnik.
+from routers import stats as stats_router
+from routers import search as search_router
+from routers import tours as tours_router
+from routers import trails as trails_router
+from routers import paketquelle as paketquelle_router
+app.include_router(stats_router.router)
+app.include_router(search_router.router)
+app.include_router(tours_router.router)
+app.include_router(trails_router.router)
+app.include_router(paketquelle_router.router)
