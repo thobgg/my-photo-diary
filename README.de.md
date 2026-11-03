@@ -14,6 +14,9 @@ AGPL-3.0: Alles, was man braucht, um ein Familientagebuch zu führen, zu
 schreiben, zu teilen und auszuwerten, steckt hier drin. Es gibt keine
 Bezahlausgabe und nichts freizuschalten.
 
+**Ausprobieren ohne Installation:** [mpd.bgg-home.de/demo-login](https://mpd.bgg-home.de/demo-login)
+meldet dich als Demo-Konto an, nur lesend, mit sechs Beispielalben. Kein Passwort, nichts einzurichten.
+
 ![Startseite mit zwei Alben](screenshots/startseite.jpg)
 
 ---
