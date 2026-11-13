@@ -652,7 +652,7 @@ async def api_whoami(request: Request):
 # ---------------------------------------------------------------------------
 
 # Kern — muss da sein.
-from routers import static, albums, album_files, media, companion, photo_edit, share, contacts as contacts_router, settings as settings_router, users_admin as users_admin_router, geo as geo_router
+from routers import static, albums, album_files, media, photo_edit, share, contacts as contacts_router, settings as settings_router, users_admin as users_admin_router, geo as geo_router
 from routers import notify as notify_router
 from routers import timeline as timeline_router
 from routers import photos_geo as photos_geo_router
@@ -662,7 +662,6 @@ app.include_router(static.router)
 app.include_router(albums.router)
 app.include_router(album_files.router)
 app.include_router(media.router)
-app.include_router(companion.router)
 app.include_router(photo_edit.router)
 app.include_router(share.router)
 app.include_router(contacts_router.router)

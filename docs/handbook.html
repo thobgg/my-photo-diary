@@ -484,7 +484,6 @@ footer.handbook-foot strong { color:var(--mid); }
         <li><a href="#mod-share"><span class="lang-inline lang-de">Teilen und Beisteuern</span><span class="lang-inline lang-en">Sharing and contributing</span></a></li>
         <li><a href="#mod-photoedit"><span class="lang-inline lang-de">Foto-Editor</span><span class="lang-inline lang-en">Photo editor</span></a></li>
         <li><a href="#mod-notify"><span class="lang-inline lang-de">Benachrichtigungen</span><span class="lang-inline lang-en">Notifications</span></a></li>
-        <li><a href="#mod-companion">Companion</a></li>
         <li><a href="#mod-settings"><span class="lang-inline lang-de">Einstellungen</span><span class="lang-inline lang-en">Settings</span></a></li>
         <li><a href="#mod-memories">Memories</a></li>
         <li><a href="#mod-plus"><span class="lang-inline lang-de">Suche, Stats, Tours, Trails</span><span class="lang-inline lang-en">Search, stats, tours, trails</span></a></li>
@@ -970,25 +969,17 @@ MPD_NOTIFY_PUBLISH_TOKEN=             # POST /api/notify/publish for NAS scripts
   <p>Producers in the core: daily upload digest (19:00, everyone except the uploader), weekly curation report (Sundays 18:00, admin and editor). NAS scripts deliver through <code>POST /api/notify/publish</code> with <code>MPD_NOTIFY_PUBLISH_TOKEN</code> (type <code>alert</code>, to the admins).</p>
 </div>
 
-<h3 id="mod-companion">4.7 Companion</h3>
+<h3 id="mod-settings"><span class="lang-inline lang-de">4.7 Einstellungen</span><span class="lang-inline lang-en">4.7 Settings</span></h3>
 <div class="lang-block lang-de">
-  <p><code>routers/companion.py</code>, <code>js/companion.js</code>. Schlägt drei stilistische Varianten <em>eines</em> Textblocks vor — keine neuen Fakten, keine erfundenen Orte oder Gefühle; der System-Prompt steht in <code>_SYSTEM_PROMPT</code>. Anbieter <code>anthropic</code>, <code>groq</code>, <code>mistral</code> oder <code>gemini</code>, Schlüssel im Einstellungsdialog (Anthropic auch <code>ANTHROPIC_API_KEY</code>). Ohne Schlüssel aus; Demo gesperrt; 60 Aufrufe je Stunde und Konto. Fotos und GPS verlassen das Haus nie.</p>
-</div>
-<div class="lang-block lang-en">
-  <p><code>routers/companion.py</code>, <code>js/companion.js</code>. Suggests three stylistic variants of <em>one</em> text block — no new facts, no invented places or feelings; the system prompt is <code>_SYSTEM_PROMPT</code>. Providers <code>anthropic</code>, <code>groq</code>, <code>mistral</code> or <code>gemini</code>, key in the settings dialog (Anthropic also <code>ANTHROPIC_API_KEY</code>). Off without a key; blocked for demo; 60 calls per hour and account. Photos and GPS never leave the house.</p>
-</div>
-
-<h3 id="mod-settings"><span class="lang-inline lang-de">4.8 Einstellungen</span><span class="lang-inline lang-en">4.8 Settings</span></h3>
-<div class="lang-block lang-de">
-  <p><code>core/settings.py</code> — <code>/data/mpd-settings.json</code>, <code>0600</code>, atomar, mtime-Cache; unbekannte Schlüssel werden ignoriert, fehlende fallen auf <code>_DEFAULTS</code> zurück. Schalter: <code>share_enabled</code>, <code>demo_enabled</code>, <code>memories_push_enabled</code>; dazu Companion (<code>companion_provider</code>, <code>companion_api_key</code>) und SMTP (<code>smtp_*</code>, ein leeres Passwort beim Speichern heißt „unverändert“). Nur Admins lesen die sensiblen Werte, und nur maskiert.</p>
+  <p><code>core/settings.py</code> — <code>/data/mpd-settings.json</code>, <code>0600</code>, atomar, mtime-Cache; unbekannte Schlüssel werden ignoriert, fehlende fallen auf <code>_DEFAULTS</code> zurück. Schalter: <code>share_enabled</code>, <code>demo_enabled</code>, <code>memories_push_enabled</code>; dazu SMTP (<code>smtp_*</code>, ein leeres Passwort beim Speichern heißt „unverändert“). Nur Admins lesen die sensiblen Werte, und nur maskiert.</p>
   <p><code>/verbinden</code> zeigt die Serveradresse als QR-Code (<code>mpd://setup?url=…</code>) für die App, gezeichnet von <code>core/qr_min.py</code> ohne Internet.</p>
 </div>
 <div class="lang-block lang-en">
-  <p><code>core/settings.py</code> — <code>/data/mpd-settings.json</code>, <code>0600</code>, atomic, mtime cache; unknown keys are ignored, missing ones fall back to <code>_DEFAULTS</code>. Switches: <code>share_enabled</code>, <code>demo_enabled</code>, <code>memories_push_enabled</code>; plus companion (<code>companion_provider</code>, <code>companion_api_key</code>) and SMTP (<code>smtp_*</code>; an empty password on save means "unchanged"). Only admins read the sensitive values, and only masked.</p>
+  <p><code>core/settings.py</code> — <code>/data/mpd-settings.json</code>, <code>0600</code>, atomic, mtime cache; unknown keys are ignored, missing ones fall back to <code>_DEFAULTS</code>. Switches: <code>share_enabled</code>, <code>demo_enabled</code>, <code>memories_push_enabled</code>; plus SMTP (<code>smtp_*</code>; an empty password on save means "unchanged"). Only admins read the sensitive values, and only masked.</p>
   <p><code>/verbinden</code> shows the server address as a QR code (<code>mpd://setup?url=…</code>) for the app, drawn by <code>core/qr_min.py</code> without internet.</p>
 </div>
 
-<h3 id="mod-memories">4.9 Memories</h3>
+<h3 id="mod-memories">4.8 Memories</h3>
 <div class="lang-block lang-de">
   <p><code>routers/memories.py</code>, <code>diary_memories/scanner.py</code> (Tagesabgleich über alle Alben), <code>diary_memories/scheduler.py</code> (hängt seine Jobs an <code>core/scheduler.py</code>), <code>core/geocoder.py</code> (Ortsname über Nominatim).</p>
   <ul>
@@ -1010,7 +1001,7 @@ MPD_NOTIFY_PUBLISH_TOKEN=             # POST /api/notify/publish for NAS scripts
   </ul>
 </div>
 
-<h3 id="mod-plus"><span class="lang-inline lang-de">4.10 Module: Suche, Stats, Tours, Trails</span><span class="lang-inline lang-en">4.10 Modules: search, stats, tours, trails</span></h3>
+<h3 id="mod-plus"><span class="lang-inline lang-de">4.9 Module: Suche, Stats, Tours, Trails</span><span class="lang-inline lang-en">4.9 Modules: search, stats, tours, trails</span></h3>
 <div class="lang-block lang-de">
   <p>Vier Bereiche, die der Verwalter je Konto freischalten kann (<code>modules</code> in <code>users.json</code>; fehlt das Feld, ist alles frei; <code>require_module()</code> in <code>routers/deps.py</code> setzt es durch). Jedes Modul ist ein Router plus Fachdateien und hängt sich über <code>core/events.py</code> bzw. <code>core/scheduler.add_job()</code> ein — der Kern ruft kein Modul direkt. <em>(Bis zum 03.11.2026 waren das die Module von „MPD Plus“ mit Lizenzprüfung; das ist Geschichte.)</em></p>
 </div>

@@ -159,7 +159,6 @@
         text_block_locked_private: 'Privat',
         text_block_locked_public: 'Öffentlich',
         text_block_emoji: 'Emoji einfügen',
-        text_block_ai: 'Formulierungshilfe',
         text_block_ok: 'Bearbeitung abschließen',
         style_default: 'Standard',
         style_info: 'Info',
@@ -512,15 +511,6 @@
         toast_enabled: 'Einstellung aktiviert',
         toast_disabled: 'Einstellung deaktiviert',
         error_prefix: 'Fehler: {msg}',
-        section_companion: 'Write Companion',
-        companion_provider_name: 'KI-Provider',
-        companion_provider_hint: 'Dienst für die Formulierungshilfe im Edit Mode.',
-        companion_key_name: 'API-Key',
-        companion_key_hint_set: 'Gesetzt: {hint}',
-        companion_key_hint_empty: 'Noch kein Key hinterlegt.',
-        companion_key_placeholder: 'Key eingeben…',
-        companion_save: 'Speichern',
-        companion_saved: 'Companion gespeichert',
 
         // Mailversand (Admin). Ohne SMTP gibt es kein Teilen per Mail —
         // und wer keine Shell im Container hat, konnte es bisher gar
@@ -590,19 +580,6 @@
         rename_status_success: '✓ Umbenannt zu: {name}',
         rename_status_no_change: 'Keine Änderung.',
         error_prefix: '⚠️ {msg}'
-      },
-      companion: {
-        panel_title: '✨ Formulierungshilfe',
-        close_title: 'Schließen',
-        thinking: 'Denke nach…',
-        footer: 'nur Formulierung',
-        apply_title: 'Klicken zum Übernehmen',
-        err_empty: 'Bitte erst etwas schreiben, dann helfe ich beim Feinschliff.',
-        err_not_configured: 'Companion ist nicht konfiguriert.',
-        err_too_long: 'Text zu lang.',
-        err_status: 'Fehler {status}',
-        err_no_suggestions: 'Keine Vorschläge erhalten.',
-        err_connection: 'Verbindung zu Companion fehlgeschlagen.'
       },
       share_viewer: {
         page_title: 'Geteilt · My Photo Diary',
@@ -942,7 +919,6 @@
         text_block_locked_private: 'Private',
         text_block_locked_public: 'Public',
         text_block_emoji: 'Insert emoji',
-        text_block_ai: 'Phrasing help',
         text_block_ok: 'Finish editing',
         style_default: 'Default',
         style_info: 'Info',
@@ -1293,15 +1269,6 @@
         toast_enabled: 'Setting enabled',
         toast_disabled: 'Setting disabled',
         error_prefix: 'Error: {msg}',
-        section_companion: 'Write Companion',
-        companion_provider_name: 'AI provider',
-        companion_provider_hint: 'Service used for phrasing help in Edit mode.',
-        companion_key_name: 'API key',
-        companion_key_hint_set: 'Set: {hint}',
-        companion_key_hint_empty: 'No key stored yet.',
-        companion_key_placeholder: 'Enter key…',
-        companion_save: 'Save',
-        companion_saved: 'Companion saved',
 
         section_smtp: 'Mail delivery',
         smtp_state_name: 'Status',
@@ -1368,19 +1335,6 @@
         rename_status_success: '✓ Renamed to: {name}',
         rename_status_no_change: 'No change.',
         error_prefix: '⚠️ {msg}'
-      },
-      companion: {
-        panel_title: '✨ Phrasing help',
-        close_title: 'Close',
-        thinking: 'Thinking…',
-        footer: 'phrasing only',
-        apply_title: 'Click to apply',
-        err_empty: 'Write something first, then I help with the polish.',
-        err_not_configured: 'Companion is not configured.',
-        err_too_long: 'Text too long.',
-        err_status: 'Error {status}',
-        err_no_suggestions: 'No suggestions received.',
-        err_connection: 'Connection to Companion failed.'
       },
       share_viewer: {
         page_title: 'Shared · My Photo Diary',

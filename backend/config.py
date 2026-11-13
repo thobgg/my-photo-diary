@@ -176,10 +176,6 @@ DEMO_USER     = _cfg.get("MPD_DEMO_USER", "mpd-demo")
 DEMO_PASSWORD = _cfg.get("MPD_DEMO_PASSWORD", "")
 
 
-# Write Companion (Anthropic Haiku) — optional, opt-in
-ANTHROPIC_API_KEY = _cfg.get("ANTHROPIC_API_KEY", "")
-COMPANION_MODEL   = _cfg.get("COMPANION_MODEL", "claude-haiku-4-5-20251001")
-
 # SMTP relay (Phase 6 — Share-per-Mail via mailbox.org).
 # All values optional; without host the mailer facade stays silent.
 SMTP_HOST      = _cfg.get("MPD_SMTP_HOST", "")

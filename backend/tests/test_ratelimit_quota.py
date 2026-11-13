@@ -1,9 +1,9 @@
 """Mengenbegrenzung: zaehlt Erfolge, nicht Fehlversuche.
 
 Die vorhandene Fehlversuchs-Sperre (check/record_failure) hilft dort nicht,
-wo alles gelingt und nur zu oft geschieht — der Companion ruft je Anfrage
-eine kostenpflichtige API auf. Eine haengende Wiederholschleife im Editor
-braucht keinen Angreifer, um Geld zu verbrennen.
+wo alles gelingt und nur zu oft geschieht — etwa der Notify-Pull einer App,
+die im Takt fragt. Eine haengende Wiederholschleife braucht keinen
+Angreifer, um den Server zu beschaeftigen.
 """
 import time
 

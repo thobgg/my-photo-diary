@@ -137,9 +137,6 @@ All pictures are from the demo installation with public-domain photos.
   no push service, no Google
 - Native Android app: connect by scanning a QR code on the server's
   "Connect app" page (APK: [bgg-home.de/mpd.apk](https://bgg-home.de/mpd.apk))
-- Optional writing assistant ("Companion"): suggests three rephrasings of *one*
-  text you wrote — never new facts, never your photos. Bring your own key
-  (Anthropic, Mistral, Groq or Gemini); off until you add one
 
 ## Quick start (Docker Compose)
 

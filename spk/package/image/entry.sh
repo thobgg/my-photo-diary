@@ -58,7 +58,7 @@ if [ -n "${MPD_PHOTO_SUBDIR:-}" ]; then export MPD_PHOTO_SHARED="${MPD_PHOTO_SHA
 {
   echo "# erzeugt vom Synology-Paket beim Start — nicht hier ändern, sondern /data/mpd.env.local"
   echo "# Zeitzone dieses Containers: ${TZ:-UTC} (kommt aus der DSM-Einstellung, nicht von hier)"
-  env | grep -E '^MPD_[A-Z_]+=|^MAPTILER_KEY=|^ANTHROPIC_API_KEY=|^COMPANION_MODEL=|^MEMORIES_(HOUR|MINUTE)=' | grep -v '^MPD_PKG_VERSION=\|^MPD_PHOTO_SUBDIR=' | sort
+  env | grep -E '^MPD_[A-Z_]+=|^MAPTILER_KEY=|^MEMORIES_(HOUR|MINUTE)=' | grep -v '^MPD_PKG_VERSION=\|^MPD_PHOTO_SUBDIR=' | sort
   echo "MPD_THUMB_CACHE_DIR=/data/thumb-cache"
   echo "MPD_USERS_JSON=/data/users.json"
   echo "MPD_SESSION_DB=/data/mpd.sqlite"
@@ -77,7 +77,6 @@ if [ ! -f "$DATA/mpd.env.local" ]; then
 # Alle Schalter mit Vorgabe: /app/mpd.env.example im Container bzw. spk/package/image/mpd.env.example.
 # Änderungen greifen nach Stoppen/Starten des Pakets im Paketzentrum.
 #MAPTILER_KEY=
-#ANTHROPIC_API_KEY=
 #MPD_SMTP_HOST=
 #MPD_SMTP_PORT=587
 #MPD_SMTP_USER=

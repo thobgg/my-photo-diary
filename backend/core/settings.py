@@ -10,8 +10,6 @@ Keys:
   - share_enabled         : bool  — share feature globally on
   - demo_enabled          : bool  — /demo-login route active
   - memories_push_enabled : bool  — tägliche Memories-Benachrichtigung (In-App) an
-  - companion_provider    : str   — active AI provider (anthropic/groq/mistral/gemini)
-  - companion_api_key     : str   — API key (sensitive, excluded from public_settings)
   - smtp_host/_port/_user/_pass/_from_addr/_from_name — Mailversand
 
 **Zum SMTP-Block:** Er stand bisher nur in `mpd.env`, war damit fuer jeden
@@ -44,8 +42,6 @@ _DEFAULTS: Dict[str, Any] = {
     "share_enabled"        : True,
     "demo_enabled"         : True,
     "memories_push_enabled": True,
-    "companion_provider"   : "anthropic",
-    "companion_api_key"    : "",
     # Mailversand. "" bzw. 0 = nicht gesetzt → Rueckfall auf mpd.env.
     "smtp_host"            : "",
     "smtp_port"            : 0,
@@ -61,7 +57,6 @@ _DEFAULTS: Dict[str, Any] = {
 # Hostname verraet den Anbieter. Admins bekommen ihn ueber
 # _settings_response() zurueck, das Passwort dort nur maskiert.
 _SENSITIVE_KEYS: set = {
-    "companion_api_key",
     "smtp_host", "smtp_port", "smtp_user", "smtp_pass",
     "smtp_from_addr", "smtp_from_name",
 }
@@ -167,7 +162,7 @@ def set_many(updates: Dict[str, Any]) -> Dict[str, Any]:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(current, f, indent=2, ensure_ascii=False)
         try:
-            tmp.chmod(0o600)  # N4 (Audit): enthält companion_api_key
+            tmp.chmod(0o600)  # N4 (Audit): enthält smtp_pass
         except OSError:
             pass
         tmp.replace(path)

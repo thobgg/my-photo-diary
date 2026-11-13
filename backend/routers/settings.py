@@ -41,17 +41,13 @@ _SMTP_PLAIN = ("smtp_host", "smtp_port", "smtp_user",
                "smtp_from_addr", "smtp_from_name")
 
 # Felder, bei denen ein leerer Wert "unveraendert" bedeutet, nie "loeschen".
-_SECRET_KEYS = frozenset({"smtp_pass", "companion_api_key"})
+_SECRET_KEYS = frozenset({"smtp_pass"})
 
 
 def _settings_response(is_admin: bool) -> dict:
     """Build the settings response: public keys + masked hints for admin."""
     data = dict(settings.public_settings())
     if is_admin:
-        try:
-            data["companion_api_key_hint"] = _mask(settings.get("companion_api_key"))
-        except Exception:
-            data["companion_api_key_hint"] = ""
         # Mailversand: Werte zurueckgeben, Passwort nur maskiert, dazu die
         # Herkunft — damit der Dialog sagen kann, ob gerade die Einstellung
         # oder noch mpd.env gilt.

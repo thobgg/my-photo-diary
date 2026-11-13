@@ -1233,8 +1233,7 @@
             min-height: 1.1em;
             margin-top: .4rem;
         }
-        .alb-settings-companion-select,
-        .alb-settings-companion-input {
+        .alb-settings-input {
             background: var(--surface, #1e1e1e);
             color: var(--text, #e0e0e0);
             border: 1px solid var(--border, #333);
@@ -1244,8 +1243,7 @@
             min-width: 0;
             flex-shrink: 0;
         }
-        .alb-settings-companion-select { cursor: pointer; }
-        .alb-settings-companion-input  { width: 11rem; }
+        .alb-settings-input { width: 11rem; }
 
         /* ── User-Admin-Modal (display_name + role inline editierbar) ── */
         .alb-users-table { display: flex; flex-direction: column; gap: .35rem; }

@@ -86,8 +86,6 @@ function initEditMode() {
     const toggleButton = document.getElementById('edit-mode-toggle');
     if (!toggleButton) return;
 
-    window.Companion?.init();
-
     toggleButton.addEventListener('click', () => {
         isEditMode = !isEditMode;
         updateEditModeUI();
@@ -434,21 +432,6 @@ function showTextToolbar(elem) {
             toggleEmojiPicker(elem, toolbar);
         });
         toolbar.appendChild(emojiBtn);
-    }
-
-    // Companion button (only if enabled)
-    if (window.Companion?.isEnabled()) {
-        const aiBtn = document.createElement('button');
-        aiBtn.className = 'text-toolbar-btn companion-btn';
-        aiBtn.innerHTML = '✨';
-        aiBtn.title = (window.MPD_I18N ? window.MPD_I18N.t('album.text_block_ai') : 'Formulierungshilfe');
-        aiBtn.addEventListener('mousedown', (e) => e.preventDefault());
-        aiBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const inner = elem.querySelector('.text-inner');
-            window.Companion.openFor(inner, aiBtn);
-        });
-        toolbar.appendChild(aiBtn);
     }
 
     // OK button

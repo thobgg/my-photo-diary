@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/css/fonts.css">
     <link rel="stylesheet" href="/css/style.css?v=9">
     <link rel="stylesheet" href="/css/album-share.css">
-    <link rel="stylesheet" href="/css/index.css?v=6">
+    <link rel="stylesheet" href="/css/index.css?v=7">
     <script>document.documentElement.setAttribute("data-theme",localStorage.getItem("mpd-theme")||"dark")</script>
     <script>
     // WebView-recreation recovery: Android can destroy+recreate the WebView
@@ -1212,35 +1212,6 @@
                             </div>
                         </div>
                         <div class="alb-settings-section">
-                            <div class="alb-settings-section-title">${_t('settings_modal.section_companion', 'Write Companion')} <span class="alb-settings-section-badge">${_t('settings_modal.admin_badge', 'Admin')}</span></div>
-                            <div class="alb-settings-row">
-                                <div class="alb-settings-row-label">
-                                    <div class="alb-settings-row-name">${_t('settings_modal.companion_provider_name', 'KI-Provider')}</div>
-                                    <div class="alb-settings-row-hint">${_t('settings_modal.companion_provider_hint', 'Dienst für die Formulierungshilfe im Edit Mode.')}</div>
-                                </div>
-                                <select class="alb-settings-companion-select" id="companion-provider-select">
-                                    <option value="anthropic"${appSettings.companion_provider === 'anthropic' ? ' selected' : ''}>Anthropic (Claude)</option>
-                                    <option value="groq"${appSettings.companion_provider === 'groq' ? ' selected' : ''}>Groq (Llama)</option>
-                                    <option value="mistral"${appSettings.companion_provider === 'mistral' ? ' selected' : ''}>Mistral</option>
-                                    <option value="gemini"${appSettings.companion_provider === 'gemini' ? ' selected' : ''}>Google Gemini Flash</option>
-                                </select>
-                            </div>
-                            <div class="alb-settings-row">
-                                <div class="alb-settings-row-label">
-                                    <div class="alb-settings-row-name">${_t('settings_modal.companion_key_name', 'API-Key')}</div>
-                                    <div class="alb-settings-row-hint" id="companion-key-hint">${appSettings.companion_api_key_hint
-                                        ? (window.MPD_I18N ? window.MPD_I18N.t('settings_modal.companion_key_hint_set', { hint: appSettings.companion_api_key_hint }) : `Gesetzt: ${appSettings.companion_api_key_hint}`)
-                                        : _t('settings_modal.companion_key_hint_empty', 'Noch kein Key hinterlegt.')}</div>
-                                </div>
-                                <input type="password" class="alb-settings-companion-input" id="companion-api-key-input"
-                                    placeholder="${_t('settings_modal.companion_key_placeholder', 'Key eingeben…')}"
-                                    autocomplete="off">
-                            </div>
-                            <div class="alb-settings-row" style="justify-content:flex-end;">
-                                <button type="button" class="alb-settings-row-btn" id="companion-save-btn">${_t('settings_modal.companion_save', 'Speichern')}</button>
-                            </div>
-                        </div>
-                        <div class="alb-settings-section">
                             <div class="alb-settings-section-title">${_t('settings_modal.section_smtp', 'Mailversand')} <span class="alb-settings-section-badge">${_t('settings_modal.admin_badge', 'Admin')}</span></div>
                             <div class="alb-settings-row">
                                 <div class="alb-settings-row-label">
@@ -1258,21 +1229,21 @@
                                     <div class="alb-settings-row-name">${_t('settings_modal.smtp_host_name', 'Server')}</div>
                                     <div class="alb-settings-row-hint">${_t('settings_modal.smtp_host_hint', 'z. B. smtp.mailbox.org — STARTTLS, üblich Port 587.')}</div>
                                 </div>
-                                <input type="text" class="alb-settings-companion-input" id="smtp-host-input"
+                                <input type="text" class="alb-settings-input" id="smtp-host-input"
                                     value="${appSettings.smtp_host || ''}" placeholder="smtp.example.org" autocomplete="off">
                             </div>
                             <div class="alb-settings-row">
                                 <div class="alb-settings-row-label">
                                     <div class="alb-settings-row-name">${_t('settings_modal.smtp_port_name', 'Port')}</div>
                                 </div>
-                                <input type="number" class="alb-settings-companion-input" id="smtp-port-input"
+                                <input type="number" class="alb-settings-input" id="smtp-port-input"
                                     value="${appSettings.smtp_port || ''}" placeholder="587" min="1" max="65535">
                             </div>
                             <div class="alb-settings-row">
                                 <div class="alb-settings-row-label">
                                     <div class="alb-settings-row-name">${_t('settings_modal.smtp_user_name', 'Benutzername')}</div>
                                 </div>
-                                <input type="text" class="alb-settings-companion-input" id="smtp-user-input"
+                                <input type="text" class="alb-settings-input" id="smtp-user-input"
                                     value="${appSettings.smtp_user || ''}" autocomplete="off">
                             </div>
                             <div class="alb-settings-row">
@@ -1282,7 +1253,7 @@
                                         ? (window.MPD_I18N ? window.MPD_I18N.t('settings_modal.smtp_pass_hint_set', { hint: appSettings.smtp_pass_hint }) : `Gesetzt: ${appSettings.smtp_pass_hint}`)
                                         : _t('settings_modal.smtp_pass_hint_empty', 'Leer lassen heißt: unverändert.')}</div>
                                 </div>
-                                <input type="password" class="alb-settings-companion-input" id="smtp-pass-input"
+                                <input type="password" class="alb-settings-input" id="smtp-pass-input"
                                     placeholder="${_t('settings_modal.smtp_pass_placeholder', 'Nur zum Ändern ausfüllen…')}" autocomplete="new-password">
                             </div>
                             <div class="alb-settings-row">
@@ -1290,14 +1261,14 @@
                                     <div class="alb-settings-row-name">${_t('settings_modal.smtp_from_name', 'Absenderadresse')}</div>
                                     <div class="alb-settings-row-hint">${_t('settings_modal.smtp_from_hint', 'Steht als Absender in jeder Mail.')}</div>
                                 </div>
-                                <input type="email" class="alb-settings-companion-input" id="smtp-from-addr-input"
+                                <input type="email" class="alb-settings-input" id="smtp-from-addr-input"
                                     value="${appSettings.smtp_from_addr || ''}" autocomplete="off">
                             </div>
                             <div class="alb-settings-row">
                                 <div class="alb-settings-row-label">
                                     <div class="alb-settings-row-name">${_t('settings_modal.smtp_fromname_name', 'Absendername')}</div>
                                 </div>
-                                <input type="text" class="alb-settings-companion-input" id="smtp-from-name-input"
+                                <input type="text" class="alb-settings-input" id="smtp-from-name-input"
                                     value="${appSettings.smtp_from_name || ''}" placeholder="My Photo Diary" autocomplete="off">
                             </div>
                             <div class="alb-settings-row">
@@ -1305,7 +1276,7 @@
                                     <div class="alb-settings-row-name">${_t('settings_modal.smtp_test_name', 'Verbindung prüfen')}</div>
                                     <div class="alb-settings-row-hint">${_t('settings_modal.smtp_test_hint', 'Schickt eine Testmail. Erst speichern, dann prüfen.')}</div>
                                 </div>
-                                <input type="email" class="alb-settings-companion-input" id="smtp-test-addr-input"
+                                <input type="email" class="alb-settings-input" id="smtp-test-addr-input"
                                     value="${appSettings.smtp_from_addr || ''}" placeholder="empfaenger@example.org" autocomplete="off">
                             </div>
                             <div class="alb-settings-row" style="justify-content:flex-end;gap:.5rem;">
@@ -1368,51 +1339,6 @@
                         }
                     });
                 });
-
-                // Companion-Speichern
-                const companionSaveBtn = ov.querySelector('#companion-save-btn');
-                if (companionSaveBtn) {
-                    companionSaveBtn.addEventListener('click', async () => {
-                        const providerSel = ov.querySelector('#companion-provider-select');
-                        const keyInput    = ov.querySelector('#companion-api-key-input');
-                        const newProvider = providerSel.value;
-                        const newKey      = keyInput.value.trim();
-                        const payload     = { companion_provider: newProvider };
-                        if (newKey) payload.companion_api_key = newKey;
-
-                        companionSaveBtn.disabled = true;
-                        status.textContent = _t('settings_modal.status_saving', 'Speichere…');
-                        try {
-                            const r = await fetch(`${API_BASE}/api/settings`, {
-                                method : 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body   : JSON.stringify(payload),
-                            });
-                            let d;
-                            try { d = await r.json(); } catch { throw new Error(`HTTP ${r.status}`); }
-                            if (!r.ok) throw new Error(d.detail || r.statusText);
-                            appSettings = { ...appSettings, ...d };
-                            keyInput.value = '';
-                            status.textContent = '';
-                            const hintEl = ov.querySelector('#companion-key-hint');
-                            if (hintEl) {
-                                const newHint = d.companion_api_key_hint;
-                                hintEl.textContent = newHint
-                                    ? (window.MPD_I18N ? window.MPD_I18N.t('settings_modal.companion_key_hint_set', { hint: newHint }) : `Gesetzt: ${newHint}`)
-                                    : _t('settings_modal.companion_key_hint_empty', 'Noch kein Key hinterlegt.');
-                            }
-                            if (typeof window.mpdToast === 'function') {
-                                window.mpdToast(_t('settings_modal.companion_saved', 'Companion gespeichert'), { duration: 1800 });
-                            }
-                            if (window.Companion) { window.Companion.reset?.(); window.Companion.init?.(); }
-                        } catch (err) {
-                            const _msg = (window.MPD_I18N ? window.MPD_I18N.t('settings_modal.error_prefix', { msg: (err.message || err) }) : `Fehler: ${err.message || err}`);
-                            status.textContent = _msg;
-                        } finally {
-                            companionSaveBtn.disabled = false;
-                        }
-                    });
-                }
 
                 // ── Mailversand (Admin) ─────────────────────────────────
                 // Einstellungen gewinnen, mpd.env bleibt der Rueckfall. Das

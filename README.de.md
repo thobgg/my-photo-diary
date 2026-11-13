@@ -143,10 +143,6 @@ Alle Bilder stammen aus der Demo-Installation mit gemeinfreien Fotos.
   kein Push-Dienst, kein Google
 - Native Android-App: verbinden per QR-Code auf der Seite „App verbinden“ des
   Servers (APK: [bgg-home.de/mpd.apk](https://bgg-home.de/mpd.apk))
-- Optionale Formulierungshilfe („Companion“): schlägt drei Umformulierungen
-  *eines* Textes vor, den du geschrieben hast — nie neue Fakten, nie deine
-  Fotos. Mit eigenem Schlüssel (Anthropic, Mistral, Groq oder Gemini); aus,
-  bis du einen einträgst
 
 ## Schnellstart (Docker Compose)
 

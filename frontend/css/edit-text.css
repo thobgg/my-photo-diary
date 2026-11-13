@@ -190,14 +190,13 @@
 }
 
 /* ── Phone (≤480px): Radikal minimal ──
-   Stil-Select, Lock-Toggle, KI-Companion werden ausgeblendet.
+   Stil-Select und Lock-Toggle werden ausgeblendet.
    Phone ist für „schnell Erinnerung eingeben" — alles Kuratierende
-   (Style, Privat-Setzen, KI-Formulierung) läuft am Tablet/Desktop.
+   (Style, Privat-Setzen) läuft am Tablet/Desktop.
    Übrig: × zum Entfernen oben rechts, OK unten rechts. */
 @media (max-width: 480px) {
     body.edit-mode-active .style-select-btn,
-    body.edit-mode-active .locked-toggle-btn,
-    body.edit-mode-active .companion-btn { display: none !important; }
+    body.edit-mode-active .locked-toggle-btn { display: none !important; }
 
     /* Weniger Controls → weniger vertikaler Druck. 110 war vorsorglich,
        auf Phone reicht 72px für 1 Zeile Text + kleine Toolbar. */

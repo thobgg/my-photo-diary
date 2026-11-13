@@ -8,8 +8,8 @@ Zwei verschiedene Bremsen — nicht verwechseln:
 
 2. **Mengenbegrenzung** (allow). Zaehlt jeden erfolgreichen Aufruf in
    einem gleitenden Fenster. Fuer teure Ressourcen, bei denen nicht das
-   Raten das Problem ist, sondern die schiere Menge — der Companion ruft
-   eine kostenpflichtige API auf. Eine Sperre nach Fehlern hilft dort
+   Raten das Problem ist, sondern die schiere Menge — etwa der Notify-Pull
+   einer App, die im Takt fragt. Eine Sperre nach Fehlern hilft dort
    nicht: es geht ja alles gut, nur zu oft.
 
 Beides im Speicher und prozesslokal (fuer den einen Container auf der

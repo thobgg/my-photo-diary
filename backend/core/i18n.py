@@ -231,21 +231,6 @@ LOCALES: dict = {
             "frontend_not_found": "Stats-Frontend nicht gefunden.",
             "maptiler_not_configured": "MAPTILER_KEY nicht konfiguriert.",
         },
-        "companion": {
-            "disabled": "Companion deaktiviert (kein API-Key).",
-            "demo_unavailable": "Demo: Companion nicht verfügbar.",
-            "empty_text": "Leerer Text.",
-            "text_too_long": "Text zu lang (max {n} Zeichen).",
-            "timeout": "Companion-Timeout.",
-            "unreachable": "Companion nicht erreichbar.",
-            "api_error": "API-Fehler {code}.",
-            "parse_error": "Antwort konnte nicht verarbeitet werden.",
-            "no_suggestions": "Keine verwertbaren Vorschläge erhalten.",
-            # Vorher meldete die Sekundensperre "Companion deaktiviert" —
-            # das war irrefuehrend, er war nur zu schnell dran.
-            "rate_limited": "Kurz durchatmen — gleich wieder.",
-            "quota_exhausted": "Stundenkontingent erreicht ({n} Anfragen). Später weiter.",
-        },
         "share_be": {
             "unknown_space_in_share": "Unbekannter Space im Share: {space}.",
             "unknown_space": "Unbekannter Space: {space}.",
@@ -482,19 +467,6 @@ LOCALES: dict = {
         "stats_be": {
             "frontend_not_found": "Stats frontend not found.",
             "maptiler_not_configured": "MAPTILER_KEY not configured.",
-        },
-        "companion": {
-            "disabled": "Companion disabled (no API key).",
-            "demo_unavailable": "Demo: companion not available.",
-            "empty_text": "Empty text.",
-            "text_too_long": "Text too long (max {n} characters).",
-            "timeout": "Companion timeout.",
-            "unreachable": "Companion not reachable.",
-            "api_error": "API error {code}.",
-            "parse_error": "Response could not be parsed.",
-            "no_suggestions": "No usable suggestions received.",
-            "rate_limited": "Slow down a moment — try again shortly.",
-            "quota_exhausted": "Hourly limit reached ({n} requests). Continue later.",
         },
         "share_be": {
             "unknown_space_in_share": "Unknown space in share: {space}.",

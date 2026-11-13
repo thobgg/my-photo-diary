@@ -420,7 +420,7 @@ Fehlermeldung. Neue Funktionen bekommen deshalb ein Präfix
 ```
 i18n.js → version-watch.js → … → theme.js → mpd-dialog.js → blurhash.js
 → photo-zoom.js → lightbox-core.js → lightbox-exif.js → lightbox-editor.js
-→ album-state.js → album-render.js → companion.js → album-edit.js
+→ album-state.js → album-render.js → album-edit.js
 → album-drag.js → album-save.js → album-insert.js → album-mixed-picker.js
 → album-ui.js → album-map.js → album.js
 ```
