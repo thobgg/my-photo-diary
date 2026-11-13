@@ -168,7 +168,12 @@ async def get_exif(request: Request, space: str, album_name: str, filename: str)
         image_path = resolve_media_path(session, space, album_name, filename, request)
         if not image_path.exists():
             raise HTTPException(404, _t("media.image_not_found", request, {"filename": filename}))
-        return extract_exif(image_path)
+        result = extract_exif(image_path)
+        # Dateigroesse in Bytes, auch wenn keine EXIF-Daten vorliegen —
+        # die Album-Antwort traegt sie nicht, und das Info-Blatt der App
+        # zeigt sie (13.11.2026).
+        result["file_size"] = image_path.stat().st_size
+        return result
     except HTTPException:
         raise
     except Exception as e:

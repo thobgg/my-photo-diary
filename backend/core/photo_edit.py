@@ -483,6 +483,8 @@ def rename_photo(base: Path, album_name: str, old_name: str, new_stem: str) -> d
 # ---------------------------------------------------------------------------
 
 _JPEG_EXTS = {".jpg", ".jpeg"}
+# Grenze von piexif.dump fuer das eingebettete Vorschaubild (APP1-Segment).
+_MAX_EXIF_THUMB = 64000
 
 
 def _dec_to_gps_rational(decimal: float) -> tuple:
@@ -546,6 +548,18 @@ def save_metadata(base: Path, album_name: str, filename: str, meta: dict) -> dic
 
     if has_dt or has_gps:
         exif_dict = piexif.load(str(photo_path))
+        # piexif.dump bricht ab, wenn das in den EXIF eingebettete
+        # Vorschaubild groesser als 64 kB ist („Given thumbnail is too
+        # large. max 64kB"). Manche Kameras und Handys betten groessere
+        # ein; dann scheiterte das Schreiben von Datum und GPS fuer das
+        # ganze Foto. Die Miniatur ist entbehrlich (MPD rechnet seine
+        # Vorschaubilder selbst), die Bildpixel bleiben unberuehrt.
+        thumb = exif_dict.get("thumbnail")
+        if thumb is not None and len(thumb) > _MAX_EXIF_THUMB:
+            logger.info("EXIF-Vorschaubild %d B > %d B, wird verworfen: %s",
+                        len(thumb), _MAX_EXIF_THUMB, photo_path.name)
+            exif_dict["thumbnail"] = None
+            exif_dict["1st"] = {}
 
         if has_dt:
             exif_val = _normalize_datetime_for_exif(dt).encode("utf-8")
