@@ -14,9 +14,6 @@ AGPL-3.0: Alles, was man braucht, um ein Familientagebuch zu führen, zu
 schreiben, zu teilen und auszuwerten, steckt hier drin. Es gibt keine
 Bezahlausgabe und nichts freizuschalten.
 
-**Ausprobieren ohne Installation:** [mpd.bgg-home.de/demo-login](https://mpd.bgg-home.de/demo-login)
-meldet dich als Demo-Konto an, nur lesend, mit sechs Beispielalben. Kein Passwort, nichts einzurichten.
-
 ![Startseite mit zwei Alben](screenshots/startseite.jpg)
 
 ---
@@ -69,7 +66,7 @@ der [Installationsanleitung](spk/docs/MPD_Installationsanleitung_v0_2.pdf) (PDF)
 | ![Das Theme-Menü](screenshots/themes.jpg) | ![Die Statistik-Seite](screenshots/stats.jpg) |
 | Neun Themes, von Dunkel und Sepia bis Filmstreifen und Kacheln | Statistik über den ganzen Bestand |
 
-Alle Bilder stammen aus der Demo-Installation mit gemeinfreien Fotos.
+Alle Bilder stammen aus einer Testinstallation mit gemeinfreien Fotos.
 
 ## Was MPD kann
 

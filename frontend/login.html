@@ -100,29 +100,6 @@ body {
     min-height: 18px;
 }
 
-.demo-hint {
-    margin-top: 18px;
-    padding: 10px 12px;
-    border: 1px dashed #3a4a5a;
-    border-radius: 6px;
-    background: #253040;
-    font-size: 12px;
-    color: #aaa;
-    text-align: center;
-    cursor: pointer;
-    line-height: 1.5;
-}
-
-.demo-hint:hover {
-    border-color: #2E75B6;
-    color: #e0e0e0;
-}
-
-.demo-hint b {
-    color: #c8922a;
-    font-weight: 600;
-}
-
 .lang-toggle {
     margin-top: 14px;
     text-align: center;
@@ -150,10 +127,6 @@ body {
     <button id="btn" onclick="doLogin()" data-i18n="login.btn_signin">Anmelden</button>
     <div class="error" id="error"></div>
 
-    <div class="demo-hint" onclick="fillDemo()" data-i18n-attr="title:login.demo_hint_title" title="Klicken zum Übernehmen">
-        <span data-i18n="login.demo_hint_prefix">Demo-Login:</span> <b>mpd-demo</b> · <b>mpd-demo</b>
-    </div>
-
     <div class="lang-toggle" id="lang-toggle" onclick="window.MPD_I18N && window.MPD_I18N.setLang(window.MPD_I18N.getLang()==='de'?'en':'de');" data-i18n="login.lang_toggle">English</div>
 </div>
 
@@ -161,12 +134,6 @@ body {
 document.getElementById('pass').addEventListener('keydown', function(e) {
     if (e.key === 'Enter') doLogin();
 });
-
-function fillDemo() {
-    document.getElementById('user').value = 'mpd-demo';
-    document.getElementById('pass').value = 'mpd-demo';
-    document.getElementById('pass').focus();
-}
 
 async function doLogin() {
     var btn = document.getElementById('btn');

@@ -13,9 +13,6 @@ This repository is the complete server, free software under the AGPL-3.0:
 everything you need to keep, write, share and explore a family diary is here.
 There is no paid edition and nothing to unlock.
 
-**Try it without installing:** [mpd.bgg-home.de/demo-login](https://mpd.bgg-home.de/demo-login)
-signs you in as a read-only demo account with six sample albums. No password, nothing to set up.
-
 ![Home page with two albums](screenshots/startseite.jpg)
 
 ---
@@ -66,7 +63,7 @@ accounts in a wizard, and needs Container Manager. See the
 | ![The theme menu](screenshots/themes.jpg) | ![The statistics page](screenshots/stats.jpg) |
 | Nine themes, from dark and sepia to film strip and tiles | Statistics over the whole collection |
 
-All pictures are from the demo installation with public-domain photos.
+All pictures are from a test installation with public-domain photos.
 
 ## What MPD includes
 
