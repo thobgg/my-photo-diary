@@ -67,7 +67,25 @@ if [ -n "${MPD_PHOTO_SUBDIR:-}" ]; then export MPD_PHOTO_SHARED="${MPD_PHOTO_SHA
   echo "MPD_IMPORT_DIR=/data/import"
   if [ -f "$DATA/mpd.env.local" ]; then
     echo "# ── Überschreibungen aus /data/mpd.env.local ──"
-    grep -E '^[A-Z_]+=' "$DATA/mpd.env.local"
+    # Tolerant gegen Leerzeichen am Zeilenanfang und ein vorangestelltes
+    # "export " (13.11.2026: eine eingerückte MAPTILER_KEY-Zeile wurde
+    # monatelang still ignoriert). Auskommentiertes und Leeres bleibt
+    # draußen; jede andere Zeile, die kein NAME=WERT ist, wird mit ihrer
+    # Nummer ins Log gemeldet — nie mit ihrem Inhalt, es können Schlüssel sein.
+    nr=0
+    while IFS= read -r zeile || [ -n "$zeile" ]; do
+      nr=$((nr + 1))
+      zeile="${zeile%$'\r'}"
+      zeile="${zeile#"${zeile%%[![:space:]]*}"}"
+      case "$zeile" in ''|'#'*) continue ;; esac
+      zeile="${zeile#export }"
+      zeile="${zeile#"${zeile%%[![:space:]]*}"}"
+      if [[ "$zeile" =~ ^[A-Z][A-Z0-9_]*= ]]; then
+        echo "$zeile"
+      else
+        echo "⚠ mpd.env.local Zeile $nr ist kein NAME=WERT und wird ignoriert" >&2
+      fi
+    done < "$DATA/mpd.env.local"
   fi
 } > /app/mpd.env
 chmod 600 /app/mpd.env
