@@ -84,13 +84,14 @@ def latest_backup(photo_path: Path) -> Optional[Path]:
 
 def restore_latest_backup(photo_path: Path) -> Optional[Path]:
     """
-    Reset: .bak → photo (one step back). .bak stays, so pressing reset
-    twice changes nothing more.
+    Reset: .bak → photo (one step back). The .bak is moved, not copied:
+    afterwards there is nothing left to undo, and App/Web hide the button
+    (has_backup in GET …/exif, 30.11.2026).
     """
     backup = latest_backup(photo_path)
     if backup is None:
         return None
-    shutil.copy2(backup, photo_path)
+    os.replace(backup, photo_path)
     return backup
 
 
@@ -297,7 +298,7 @@ def reset_to_original(base: Path, album_name: str, filename: str) -> dict:
     """
     Reset: .bak → photo path, delete stale thumb entries. Takes the photo
     back to how it was before the last save („Letzte Bearbeitung
-    zuruecknehmen"); a second reset brings the same state again.
+    zuruecknehmen"); the .bak is used up.
 
     Return: {"restored_from": "<backup-filename>"}
     """

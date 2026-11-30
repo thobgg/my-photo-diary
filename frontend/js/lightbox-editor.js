@@ -72,6 +72,21 @@ Lightbox.prototype.openEditor = async function() {
         document.querySelectorAll('#lb-editor-save-btn, #lb-editor-save-btn-d')
             .forEach(b => b.disabled = false);
         document.getElementById('lb-editor-title').textContent = img.file;
+
+        // „Letzte Bearbeitung zuruecknehmen" nur, wenn es einen Stand davor
+        // gibt (has_backup in GET …/exif, 30.11.2026). Bis die Antwort da
+        // ist, bleibt der Knopf verborgen; ein alter Server ohne das Feld
+        // zeigt ihn wie bisher.
+        const resetBtns = document.querySelectorAll('.lb-editor-reset-btn');
+        resetBtns.forEach(b => b.style.display = 'none');
+        fetch(`${window.location.origin}/api/photo/${encodeURIComponent(this.albumSpace)}/` +
+              `${encodeURIComponent(this._resolveAlbum(img))}/${encodeURIComponent(img.file)}/exif`)
+            .then(r => r.ok ? r.json() : null)
+            .then(d => {
+                const zeigen = !d || d.has_backup === undefined || d.has_backup === true;
+                resetBtns.forEach(b => b.style.display = zeigen ? '' : 'none');
+            })
+            .catch(() => resetBtns.forEach(b => b.style.display = ''));
         const desktopTitle = document.getElementById('lb-editor-desktop-title');
         if (desktopTitle) desktopTitle.textContent = img.file;
         this._editHistory = [];
@@ -383,7 +398,7 @@ Lightbox.prototype.resetToOriginal = async function() {
         // Mobil-sicher: natives confirm() bricht in Android-WebView still ab.
         const _okReset = (typeof _lbConfirm === 'function')
             ? await _lbConfirm({ title: _resetMsg, subtitle: img.file, destructive: true,
-                                 confirmLabel: _resetEn ? 'Reset' : 'Zurücksetzen' })
+                                 confirmLabel: _resetEn ? 'Undo' : 'Zurücknehmen' })
             : confirm(_resetMsg + '\n\n' + img.file);
         if (!_okReset) return;
 
@@ -403,7 +418,7 @@ Lightbox.prototype.resetToOriginal = async function() {
             if (!resp.ok) throw new Error(data.detail || resp.statusText);
 
             statusEl.style.color = '#4caf50';
-            statusEl.textContent = '✓ Original wiederhergestellt';
+            statusEl.textContent = _t('lightbox.editor_status_reset_done', '✓ Zurückgenommen');
 
             const lbImg = document.getElementById('lb-img');
             lbImg.src   = lbImg.src.split('?')[0] + '?t=' + Date.now();

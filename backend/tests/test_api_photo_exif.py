@@ -5,6 +5,8 @@
    „Given thumbnail is too large. max 64kB" ab, und fuer genau diese Fotos
    liess sich nichts schreiben (Rueckmeldung vom Geraet).
 2. GET …/exif liefert `file_size` (Bytes), auch ohne EXIF-Daten.
+3. GET …/exif liefert `has_backup`: liegt ein Stand vor der letzten
+   Aenderung daneben (30.11.2026)?
 """
 import io
 import random
@@ -99,3 +101,14 @@ def test_exif_write_without_guard_would_fail(monkeypatch):
     with pytest.raises(ValueError, match="thumbnail"):
         piexif.dump({"0th": {}, "Exif": {}, "GPS": {}, "1st": {},
                      "thumbnail": _grosse_vorschau()})
+
+
+def test_exif_get_meldet_ob_es_eine_sicherung_gibt(client, login, personal_album):
+    login()
+    assert client.get(_url(personal_album)).json()["has_backup"] is False
+    bak = _source(personal_album).with_name("p1.jpg.bak")
+    bak.write_bytes(_source(personal_album).read_bytes())
+    try:
+        assert client.get(_url(personal_album)).json()["has_backup"] is True
+    finally:
+        bak.unlink(missing_ok=True)

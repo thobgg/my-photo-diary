@@ -80,6 +80,8 @@ def test_zuruecksetzen_holt_den_stand_vor_dem_letzten_speichern(tmp_path):
     photo_edit.save_edit(tmp_path, "Album", "a.jpg", {"rotation": 90})
     photo_edit.reset_to_original(tmp_path, "Album", "a.jpg")
     assert foto.read_bytes() == original
+    # Die Sicherung ist verbraucht: nichts mehr zurueckzunehmen
+    assert photo_edit.latest_backup(foto) is None
 
 
 def test_umbenennen_nimmt_auch_alte_sicherungen_mit(tmp_path):

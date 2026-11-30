@@ -14,6 +14,7 @@ from PIL.ExifTags import TAGS, GPSTAGS
 
 from core.http_range import ranged_file_response
 from core.i18n import t as _t
+from core import photo_edit
 from core.thumb_pipeline import etag_for, get_thumb, get_thumb_path, get_video_thumb_path
 from routers.deps import (require_session, get_path, resolve_media_path,
                           _PHOTO_EXTS, _VIDEO_EXTS,
@@ -173,6 +174,10 @@ async def get_exif(request: Request, space: str, album_name: str, filename: str)
         # die Album-Antwort traegt sie nicht, und das Info-Blatt der App
         # zeigt sie (13.11.2026).
         result["file_size"] = image_path.stat().st_size
+        # Gibt es einen Stand vor der letzten Aenderung (<foto>.bak)? Nur
+        # dann zeigen App und Web „Letzte Bearbeitung zuruecknehmen“
+        # (30.11.2026). Eine Dateiabfrage fuer dieses eine Foto.
+        result["has_backup"] = photo_edit.latest_backup(image_path) is not None
         return result
     except HTTPException:
         raise
