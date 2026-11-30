@@ -100,8 +100,7 @@ Vier klar getrennte Orte. Die Trennung ist Absicht: Nur der erste ist wertvoll.
 │   ├── album.json                     ← das Album (PDX-Format, Abschnitt 4)
 │   ├── IMG_0001.jpg                   ← Originale, unangetastet
 │   ├── .mpd_backups/                  ← 10 letzte album.json-Stände
-│   ├── IMG_0001.jpg.bak               ← Foto-Editor: rollierende Backups
-│   ├── IMG_0001.jpg.bak1               ←   .bak (neuestes) … .bak4, Cap 5
+│   ├── IMG_0001.jpg.bak               ← Foto-Editor: Stand vor dem letzten Speichern
 │   └── .mpd_stats.json                ← EXIF-Cache dieses Albums (Stats)
 ├── .mpd_cache/                        ← Stats-Caches
 │   ├── mpd_stats_global.json

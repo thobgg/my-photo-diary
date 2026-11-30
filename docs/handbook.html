@@ -544,7 +544,7 @@ footer.handbook-foot strong { color:var(--mid); }
     </div>
   </div>
   <h3>Das Overlay-Prinzip</h3>
-  <p>MPD <em>legt sich über</em> die Foto-Ordner. Es schreibt eine <code>album.json</code> und kleine Zwischenspeicher mit führendem Punkt daneben; die Originale bleiben unberührt. Genau eine Stelle weicht davon ab: der <strong>Foto-Editor</strong> schreibt Pixel zurück — mit einer Sicherungskette aus fünf Ständen (<code>.bak</code> … <code>.bak4</code>).</p>
+  <p>MPD <em>legt sich über</em> die Foto-Ordner. Es schreibt eine <code>album.json</code> und kleine Zwischenspeicher mit führendem Punkt daneben; die Originale bleiben unberührt. Genau eine Stelle weicht davon ab: der <strong>Foto-Editor</strong> schreibt Pixel zurück, nur bei JPEG: Das bearbeitete Bild ist das neue Original. Der Stand vor dem letzten Speichern bleibt als <code>.bak</code> daneben.</p>
 </div>
 <div class="lang-block lang-en">
   <h2>Three promises that shape everything</h2>
@@ -567,7 +567,7 @@ footer.handbook-foot strong { color:var(--mid); }
     </div>
   </div>
   <h3>The overlay principle</h3>
-  <p>MPD <em>lays itself over</em> the photo folders. It writes an <code>album.json</code> and small dot-prefixed caches next to them; the originals stay untouched. Exactly one place differs: the <strong>photo editor</strong> writes pixels back — with a backup chain of five versions (<code>.bak</code> … <code>.bak4</code>).</p>
+  <p>MPD <em>lays itself over</em> the photo folders. It writes an <code>album.json</code> and small dot-prefixed caches next to them; the originals stay untouched. Exactly one place differs: the <strong>photo editor</strong> writes pixels back, JPEG only: the edited photo becomes the new original. The state before the last save stays next to it as <code>.bak</code>.</p>
 </div>
 
 <!-- ════════════════════════════════════════════════════════════════════════ -->
@@ -942,7 +942,7 @@ MPD_NOTIFY_PUBLISH_TOKEN=             # POST /api/notify/publish for NAS scripts
   <p><code>core/photo_edit.py</code>, <code>core/exif.py</code>, <code>routers/photo_edit.py</code>, <code>js/lightbox-editor.js</code>, <code>js/lightbox-exif.js</code>.</p>
   <ul>
     <li>Drehen, Spiegeln, Geraderücken, Zuschneiden, Helligkeit/Kontrast/Sättigung — alles in einem Pillow-Durchgang, ein Neu-Kodieren. Die EXIF-Ausrichtung wird in die Pixel übernommen und auf 1 gesetzt.</li>
-    <li><strong>Sicherungskette:</strong> vor jeder Änderung <code>&lt;foto&gt;.bak</code>, ältere rollen nach <code>.bak1</code> … <code>.bak4</code>. „Zurücksetzen“ holt <code>.bak</code> zurück.</li>
+    <li><strong>Sicherung:</strong> vor jeder Änderung eine Kopie als <code>&lt;foto&gt;.bak</code> (ersetzt die vorige). „Letzte Bearbeitung zurücknehmen“ holt sie zurück. <code>.bak1</code> … <code>.bak4</code> stammen aus Versionen vor 30.11.2026.</li>
     <li><strong>Formate:</strong> bearbeitbar sind jpg/jpeg/jfif/png/heic/gif/webp (<code>EDITABLE_EXTS</code>); TIFF und BMP werden angezeigt, nicht überschrieben. <code>editable_format</code> je Datei sagt es den Clients.</li>
     <li><strong>Recht:</strong> <code>may_edit_photo()</code> — wer kuratiert, alles; wer beiträgt, nur Unreferenziertes.</li>
     <li>EXIF-Datum und GPS schreiben, Umbenennen nach <code>JJJJ-MM-TT_HH-MM-SS</code> mit Vorschau. EXIF-Schreiben meldet <code>photo_meta_changed</code>, Umbenennen <code>album_changed</code>.</li>
@@ -952,7 +952,7 @@ MPD_NOTIFY_PUBLISH_TOKEN=             # POST /api/notify/publish for NAS scripts
   <p><code>core/photo_edit.py</code>, <code>core/exif.py</code>, <code>routers/photo_edit.py</code>, <code>js/lightbox-editor.js</code>, <code>js/lightbox-exif.js</code>.</p>
   <ul>
     <li>Rotate, flip, straighten, crop, brightness/contrast/saturation — all in one Pillow pass, one re-encode. The EXIF orientation is baked into the pixels and set to 1.</li>
-    <li><strong>Backup chain:</strong> before every change <code>&lt;photo&gt;.bak</code>, older ones roll to <code>.bak1</code> … <code>.bak4</code>. "Reset" restores <code>.bak</code>.</li>
+    <li><strong>Backup:</strong> before every change a copy as <code>&lt;photo&gt;.bak</code> (replaces the previous one). "Undo last edit" restores it. <code>.bak1</code> … <code>.bak4</code> come from versions before 30.11.2026.</li>
     <li><strong>Formats:</strong> editable are jpg/jpeg/jfif/png/heic/gif/webp (<code>EDITABLE_EXTS</code>); TIFF and BMP are shown, not overwritten. <code>editable_format</code> per file tells the clients.</li>
     <li><strong>Permission:</strong> <code>may_edit_photo()</code> — curators everything, contributors only unreferenced files.</li>
     <li>Write EXIF date and GPS, rename to <code>YYYY-MM-DD_HH-MM-SS</code> with preview. Writing EXIF emits <code>photo_meta_changed</code>, renaming <code>album_changed</code>.</li>

@@ -65,7 +65,13 @@ MEDIA_EXTS = PHOTO_EXTS | VIDEO_EXTS
 # der App): Es IST eine JPEG-Datei, Pillow liest und schreibt sie als
 # JPEG, es gibt keinen Mehrseiten- oder Alpha-Grund. Vorsicht ohne Grund
 # ist keine Vorsicht, sondern nur eine zweite Regel zum Vergessen.
-EDITABLE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".heic", ".gif", ".webp"}
+#
+# Seit 30.11.2026 NUR NOCH JPEG (Vorgabe: „eigentlich wollte ich bei
+# jpg/jpeg bleiben"). Bis dahin standen .png, .heic, .gif und .webp mit
+# drin — und der Editor schrieb in alle JPEG-Daten zurueck, unter der
+# alten Endung, ohne Transparenz. Das bearbeitete Bild ist das neue
+# Original; das soll ein Foto sein, wie die Kamera es liefert.
+EDITABLE_EXTS = {".jpg", ".jpeg", ".jfif"}
 
 # ── Wie die Datei beim Ausliefern heisst ───────────────────────────────
 PHOTO_MIME = {

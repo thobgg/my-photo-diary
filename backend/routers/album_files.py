@@ -385,9 +385,10 @@ async def delete_photo_file(request: Request, space: str, album_name: str, body:
             file_path.unlink()
 
         # Also delete editor backups, otherwise chaos on re-upload of same name.
-        # Must match BACKUP_CAP=5 in core/photo_edit.py: .bak, .bak1..bak4.
+        # .bak und die alten .bak1 … .bak4 (core/photo_edit.ALTE_BAK_SLOTS).
+        from core.photo_edit import ALTE_BAK_SLOTS
         removed_baks = 0
-        for i in range(5):
+        for i in range(ALTE_BAK_SLOTS):
             bak_suffix = ".bak" if i == 0 else f".bak{i}"
             bak_path = album_dir / f"{filename}{bak_suffix}"
             try:

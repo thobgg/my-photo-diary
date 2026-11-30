@@ -378,7 +378,7 @@ Lightbox.prototype.resetToOriginal = async function() {
         const img = this.allImages[this.currentIndex];
         if (!img) return;
 
-        const _resetMsg = (window.MPD_I18N ? window.MPD_I18N.t('lightbox.confirm_reset_msg') : 'Alle Bearbeitungen verwerfen und das Original wiederherstellen?');
+        const _resetMsg = (window.MPD_I18N ? window.MPD_I18N.t('lightbox.confirm_reset_msg') : 'Letzte Bearbeitung zurücknehmen?');
         const _resetEn  = window.MPD_I18N && window.MPD_I18N.getLang && window.MPD_I18N.getLang() === 'en';
         // Mobil-sicher: natives confirm() bricht in Android-WebView still ab.
         const _okReset = (typeof _lbConfirm === 'function')

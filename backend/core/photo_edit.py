@@ -3,9 +3,9 @@ core/photo_edit.py
 Photo editor pipeline — rolling backups, Pillow transforms, atomic write,
 rename with album.json update.
 
-Destructive edits:
-  - Before every save the current file is backed up in a rolling chain:
-    <name>.bak (newest) … <name>.bak{CAP-1} (oldest)
+Destructive edits (the edited photo is the new original):
+  - Before every save the current file is copied to <name>.bak — one
+    step back, nothing more (BACKUP_CAP = 1 since 30.11.2026).
   - Pillow processes in a single pass, atomic rename over the original
   - MPD thumb cache: stale cache entries are deleted; new ones are
     generated automatically on the next request (cache key includes mtime).
@@ -34,14 +34,13 @@ logger = logging.getLogger(__name__)
 
 JPEG_QUALITY = 92
 
-# Speicherformat nach Endung (30.11.2026). Bis dahin schrieb der Editor
-# immer JPEG-Daten, auch unter .png/.webp/.heic — die Datei trug danach
-# eine falsche Endung, und Transparenz ging verloren.
-_FORMAT_NACH_ENDUNG = {
-    ".jpg": "JPEG", ".jpeg": "JPEG", ".jfif": "JPEG",
-    ".png": "PNG", ".webp": "WEBP", ".heic": "HEIF", ".gif": "GIF",
-}
-BACKUP_CAP   = 5   # .bak, .bak1, .bak2, .bak3, .bak4   (5 versions rolling)
+# Eine Sicherung je Foto (30.11.2026, vorher 5): Das bearbeitete Bild ist
+# das neue Original, angesammelte Originale sind nicht gewollt. Erreichbar
+# war ohnehin nur .bak — „Zuruecksetzen" holt immer genau diese Datei.
+# .bak1 … .bak4 aus der Zeit davor raeumen Umbenennen und Loeschen mit ab
+# (ALTE_BAK_SLOTS); stehen gelassen werden sie sonst nicht angefasst.
+BACKUP_CAP     = 1
+ALTE_BAK_SLOTS = 5   # .bak, .bak1 … .bak4 — was frueher entstehen konnte
 
 
 # ---------------------------------------------------------------------------
@@ -85,8 +84,8 @@ def latest_backup(photo_path: Path) -> Optional[Path]:
 
 def restore_latest_backup(photo_path: Path) -> Optional[Path]:
     """
-    Reset: .bak → original (one step back). Backup chain stays intact,
-    so further resets are possible.
+    Reset: .bak → photo (one step back). .bak stays, so pressing reset
+    twice changes nothing more.
     """
     backup = latest_backup(photo_path)
     if backup is None:
@@ -104,13 +103,12 @@ _ORIENTATION_TAG = 0x0112
 
 def apply_transforms(src_path: Path, params: dict) -> bytes:
     """
-    Read src_path, apply all transforms, return the bytes in the file's
-    own format (by extension, see _FORMAT_NACH_ENDUNG).
+    Read src_path, apply all transforms, return JPEG bytes (only JPEG is
+    editable, media_types.EDITABLE_EXTS).
     EXIF is preserved, orientation tag reset to 1 (since the
     EXIF rotation is already baked into the pixels by exif_transpose).
     The ICC colour profile is carried over; without it a Display-P3
-    photo is read as sRGB afterwards and its colours shift.
-    Transparency survives (PNG, WebP, GIF); tone ops act on RGB only.
+    photo is read as sRGB afterwards and its colours shift (30.11.2026).
 
     Order:
       exif_transpose → rotate (90° steps) → flip_h → flip_v
@@ -118,17 +116,11 @@ def apply_transforms(src_path: Path, params: dict) -> bytes:
     """
     img = Image.open(src_path)
     icc = img.info.get("icc_profile")
-    fmt = _FORMAT_NACH_ENDUNG.get(src_path.suffix.lower(), "JPEG")
 
     img  = ImageOps.exif_transpose(img)
-    # Arbeitsmodus: RGB, L oder RGBA. Palettenbilder und CMYK konnten die
-    # Tonwerte nicht (ImageEnhance mischt per blend, das P nicht kennt).
-    hat_alpha = img.mode in ("RGBA", "LA", "PA") or (
-        img.mode == "P" and "transparency" in img.info)
-    if hat_alpha:
-        if img.mode != "RGBA":
-            img = img.convert("RGBA")
-    elif img.mode not in ("RGB", "L"):
+    # CMYK-JPEGs vor dem Rechnen nach RGB, sonst wirken die Tonwerte auf
+    # die Druckfarben statt auf das Bild.
+    if img.mode not in ("RGB", "L"):
         img = img.convert("RGB")
     exif = img.getexif()
     if _ORIENTATION_TAG in exif:
@@ -189,47 +181,17 @@ def apply_transforms(src_path: Path, params: dict) -> bytes:
     brightness = int(params.get("brightness", 0) or 0)
     contrast   = int(params.get("contrast",   0) or 0)
     saturation = int(params.get("saturation", 0) or 0)
-    # Bei Transparenz nur die Farbkanaele: ImageEnhance mischt sonst
-    # auch den Alphakanal mit und macht deckende Flaechen durchsichtig.
-    alpha = img.getchannel("A") if img.mode == "RGBA" else None
-    if alpha is not None and (brightness or contrast or saturation):
-        img = img.convert("RGB")
     if brightness:
         img = ImageEnhance.Brightness(img).enhance(1 + brightness / 100)
     if contrast:
         img = ImageEnhance.Contrast(img).enhance(1 + contrast / 100)
     if saturation:
         img = ImageEnhance.Color(img).enhance(1 + saturation / 100)
-    if alpha is not None and img.mode != "RGBA":
-        img.putalpha(alpha)
 
-    return _speichern(img, fmt, exif, icc)
-
-
-def _speichern(img: Image.Image, fmt: str, exif, icc) -> bytes:
-    """Bild im Format [fmt] schreiben, mit EXIF und Farbprofil."""
-    extra = {}
-    if icc:
-        extra["icc_profile"] = icc
-    if len(exif):
-        extra["exif"] = exif.tobytes()
+    extra = {"icc_profile": icc} if icc else {}
     buf = BytesIO()
-    if fmt == "JPEG":
-        if img.mode not in ("RGB", "L"):
-            img = img.convert("RGB")
-        img.save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True, **extra)
-    elif fmt == "PNG":
-        img.save(buf, "PNG", optimize=True, **extra)
-    elif fmt == "WEBP":
-        img.save(buf, "WEBP", quality=JPEG_QUALITY, **extra)
-    elif fmt == "HEIF":
-        # pillow-heif (registriert in thumb_pipeline) schreibt HEIC
-        img.save(buf, "HEIF", quality=JPEG_QUALITY, **extra)
-    elif fmt == "GIF":
-        # GIF kennt weder EXIF noch ICC; Transparenz traegt die Palette
-        img.save(buf, "GIF")
-    else:
-        raise ValueError(f"unknown target format {fmt}")
+    img.save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True,
+             exif=exif.tobytes(), **extra)
     return buf.getvalue()
 
 
@@ -333,8 +295,9 @@ def save_edit(base: Path, album_name: str, filename: str, params: dict) -> dict:
 
 def reset_to_original(base: Path, album_name: str, filename: str) -> dict:
     """
-    Reset: newest backup (.bak) → original path, delete stale thumb entries.
-    The backup chain stays intact so further resets are possible.
+    Reset: .bak → photo path, delete stale thumb entries. Takes the photo
+    back to how it was before the last save („Letzte Bearbeitung
+    zuruecknehmen"); a second reset brings the same state again.
 
     Return: {"restored_from": "<backup-filename>"}
     """
@@ -512,8 +475,8 @@ def rename_photo(base: Path, album_name: str, old_name: str, new_stem: str) -> d
 
     old_path.rename(new_path)
 
-    # Move .bak siblings along (<old>.bak, <old>.bak1 … <old>.bak{CAP-1})
-    for i in range(BACKUP_CAP):
+    # Move .bak siblings along, auch die alten .bak1 … .bak4
+    for i in range(ALTE_BAK_SLOTS):
         suffix = ".bak" if i == 0 else f".bak{i}"
         bak = album_dir / f"{old_name}{suffix}"
         if bak.is_file():
