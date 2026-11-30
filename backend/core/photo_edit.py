@@ -33,6 +33,14 @@ from core import thumb_pipeline
 logger = logging.getLogger(__name__)
 
 JPEG_QUALITY = 92
+
+# Speicherformat nach Endung (30.11.2026). Bis dahin schrieb der Editor
+# immer JPEG-Daten, auch unter .png/.webp/.heic — die Datei trug danach
+# eine falsche Endung, und Transparenz ging verloren.
+_FORMAT_NACH_ENDUNG = {
+    ".jpg": "JPEG", ".jpeg": "JPEG", ".jfif": "JPEG",
+    ".png": "PNG", ".webp": "WEBP", ".heic": "HEIF", ".gif": "GIF",
+}
 BACKUP_CAP   = 5   # .bak, .bak1, .bak2, .bak3, .bak4   (5 versions rolling)
 
 
@@ -96,17 +104,32 @@ _ORIENTATION_TAG = 0x0112
 
 def apply_transforms(src_path: Path, params: dict) -> bytes:
     """
-    Read src_path, apply all transforms, return JPEG bytes.
+    Read src_path, apply all transforms, return the bytes in the file's
+    own format (by extension, see _FORMAT_NACH_ENDUNG).
     EXIF is preserved, orientation tag reset to 1 (since the
     EXIF rotation is already baked into the pixels by exif_transpose).
+    The ICC colour profile is carried over; without it a Display-P3
+    photo is read as sRGB afterwards and its colours shift.
+    Transparency survives (PNG, WebP, GIF); tone ops act on RGB only.
 
     Order:
       exif_transpose → rotate (90° steps) → flip_h → flip_v
       → straighten + auto-crop → user crop → brightness → contrast → saturation
     """
     img = Image.open(src_path)
+    icc = img.info.get("icc_profile")
+    fmt = _FORMAT_NACH_ENDUNG.get(src_path.suffix.lower(), "JPEG")
 
     img  = ImageOps.exif_transpose(img)
+    # Arbeitsmodus: RGB, L oder RGBA. Palettenbilder und CMYK konnten die
+    # Tonwerte nicht (ImageEnhance mischt per blend, das P nicht kennt).
+    hat_alpha = img.mode in ("RGBA", "LA", "PA") or (
+        img.mode == "P" and "transparency" in img.info)
+    if hat_alpha:
+        if img.mode != "RGBA":
+            img = img.convert("RGBA")
+    elif img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
     exif = img.getexif()
     if _ORIENTATION_TAG in exif:
         exif[_ORIENTATION_TAG] = 1
@@ -166,18 +189,47 @@ def apply_transforms(src_path: Path, params: dict) -> bytes:
     brightness = int(params.get("brightness", 0) or 0)
     contrast   = int(params.get("contrast",   0) or 0)
     saturation = int(params.get("saturation", 0) or 0)
+    # Bei Transparenz nur die Farbkanaele: ImageEnhance mischt sonst
+    # auch den Alphakanal mit und macht deckende Flaechen durchsichtig.
+    alpha = img.getchannel("A") if img.mode == "RGBA" else None
+    if alpha is not None and (brightness or contrast or saturation):
+        img = img.convert("RGB")
     if brightness:
         img = ImageEnhance.Brightness(img).enhance(1 + brightness / 100)
     if contrast:
         img = ImageEnhance.Contrast(img).enhance(1 + contrast / 100)
     if saturation:
         img = ImageEnhance.Color(img).enhance(1 + saturation / 100)
+    if alpha is not None and img.mode != "RGBA":
+        img.putalpha(alpha)
 
-    if img.mode not in ("RGB", "L"):
-        img = img.convert("RGB")
+    return _speichern(img, fmt, exif, icc)
 
+
+def _speichern(img: Image.Image, fmt: str, exif, icc) -> bytes:
+    """Bild im Format [fmt] schreiben, mit EXIF und Farbprofil."""
+    extra = {}
+    if icc:
+        extra["icc_profile"] = icc
+    if len(exif):
+        extra["exif"] = exif.tobytes()
     buf = BytesIO()
-    img.save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True, exif=exif.tobytes())
+    if fmt == "JPEG":
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        img.save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True, **extra)
+    elif fmt == "PNG":
+        img.save(buf, "PNG", optimize=True, **extra)
+    elif fmt == "WEBP":
+        img.save(buf, "WEBP", quality=JPEG_QUALITY, **extra)
+    elif fmt == "HEIF":
+        # pillow-heif (registriert in thumb_pipeline) schreibt HEIC
+        img.save(buf, "HEIF", quality=JPEG_QUALITY, **extra)
+    elif fmt == "GIF":
+        # GIF kennt weder EXIF noch ICC; Transparenz traegt die Palette
+        img.save(buf, "GIF")
+    else:
+        raise ValueError(f"unknown target format {fmt}")
     return buf.getvalue()
 
 
