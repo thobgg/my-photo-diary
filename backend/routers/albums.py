@@ -363,11 +363,14 @@ def _load_one_album_sync(album_json_path: Path, folder: dict, folder_name: str,
 
 
 async def _load_albums_for_space(session, space: str) -> list:
-    """
-    Reads all album.json sequentially — for 39 albums this is <300ms
-    locally, and we bypass the thread pool that the library warmer may
-    be occupying.
-    """
+    """Alle album.json eines Space lesen — in einem Thread: gemessen
+    rund 300 ms fuer 77 Alben, in denen die Hauptschleife sonst keinen
+    Bildabruf beantwortet. (Der Warmer hat seit 03.09.2026 einen eigenen
+    Pool; der fruehere Grund, den Thread-Pool zu meiden, ist weg.)"""
+    return await asyncio.to_thread(_load_albums_for_space_sync, session, space)
+
+
+def _load_albums_for_space_sync(session, space: str) -> list:
     api       = get_api(session, space)
     base      = get_path(session, space)
     read_only = is_readonly(session, space)
@@ -386,6 +389,10 @@ async def _load_albums_for_space(session, space: str) -> list:
 
 
 async def _folders_without_json_for_space(session, space: str) -> list:
+    return await asyncio.to_thread(_folders_without_json_for_space_sync, session, space)
+
+
+def _folders_without_json_for_space_sync(session, space: str) -> list:
     api  = get_api(session, space)
     base = get_path(session, space)
     result = []
@@ -539,17 +546,24 @@ async def get_album(request: Request, space: str, album_name: str):
         album_dir       = base / album_name
         album_json_path = album_dir / "album.json"
 
-        if not album_json_path.exists():
-            raise HTTPException(404, _t("album.not_found", request))
+        # Datei-Zugriffe laufen in Threads: ein Album mit 500 Elementen
+        # sind ueber tausend Dateisystem-Aufrufe, in denen die
+        # Hauptschleife sonst keinen Bildabruf beantwortet.
+        def _read():
+            if not album_json_path.exists():
+                return None
+            with open(album_json_path, "r", encoding="utf-8") as f:
+                return json.load(f)
 
-        with open(album_json_path, "r", encoding="utf-8") as f:
-            album_data = json.load(f)
+        album_data = await asyncio.to_thread(_read)
+        if album_data is None:
+            raise HTTPException(404, _t("album.not_found", request))
 
         # Lazy migration: compute missing resolution/BlurHash + persist
         migrated       = await _enrich_photo_meta(base, album_name, album_data.get("elements", []))
         locked_renamed = _migrate_hidden_to_locked(album_data)
         if migrated or locked_renamed:
-            _write_atomic(album_json_path, album_data)
+            await asyncio.to_thread(_write_atomic, album_json_path, album_data)
             if migrated:
                 logger.info(
                     "Album '%s' (%s): %d photo meta entries filled in",
@@ -561,54 +575,58 @@ async def get_album(request: Request, space: str, album_name: str):
                     album_name, space,
                 )
 
-        elements_enriched = []
-        for elem in album_data.get("elements", []):
-            elem_copy = elem.copy()
+        def _enrich():
+            elements_enriched = []
+            for elem in album_data.get("elements", []):
+                elem_copy = elem.copy()
 
-            if elem.get("type") in ("photo", "video", "document") and "file" in elem:
-                filename     = elem["file"]
-                filename_enc = quote(filename)
+                if elem.get("type") in ("photo", "video", "document") and "file" in elem:
+                    filename     = elem["file"]
+                    filename_enc = quote(filename)
 
-                # PDX v1.4: source_album resolves the file from another
-                # album folder in the same space. Defensive filtering so
-                # a manipulated field can't escape the space.
-                src_album = elem.get("source_album")
-                if src_album and _is_safe_album_name(src_album):
-                    resolved_album = src_album
-                    file_path      = base / src_album / filename
-                else:
-                    resolved_album = album_name
-                    file_path      = album_dir / filename
-                resolved_enc = quote(resolved_album)
-                is_pdf       = filename.lower().endswith(".pdf")
+                    # PDX v1.4: source_album resolves the file from another
+                    # album folder in the same space. Defensive filtering so
+                    # a manipulated field can't escape the space.
+                    src_album = elem.get("source_album")
+                    if src_album and _is_safe_album_name(src_album):
+                        resolved_album = src_album
+                        file_path      = base / src_album / filename
+                    else:
+                        resolved_album = album_name
+                        file_path      = album_dir / filename
+                    resolved_enc = quote(resolved_album)
+                    is_pdf       = filename.lower().endswith(".pdf")
 
-                if not file_path.is_file():
-                    elem_copy["error"] = f"'{filename}' nicht gefunden"
-                    if src_album:
-                        elem_copy["source_missing"] = True
-                elif elem.get("type") == "document" and is_pdf:
-                    elem_copy["document_url"] = f"/api/document/{space}/{resolved_enc}/{filename_enc}"
-                else:
-                    # sm/m/xl fürs Web, full (4096 px, additiv 09/2026) für
-                    # die native App — Schema zentral in deps.media_urls().
-                    # v = Kurz-Cache-Schlüssel → immutable-Caching beim Client.
-                    elem_copy["thumbnails"], elem_copy["original"] = media_urls(
-                        space, resolved_album, filename,
-                        version=etag_for(file_path)[:16],
-                    )
-                    # Darf MPD diese Datei ueberschreiben? Nur die
-                    # FORMAT-Haelfte der Antwort — die Rechte-Haelfte
-                    # steht in `read_only` unten und in `rights`
-                    # (/api/whoami). Der Stift braucht beides.
-                    elem_copy["editable_format"] = is_editable(filename)
+                    if not file_path.is_file():
+                        elem_copy["error"] = f"'{filename}' nicht gefunden"
+                        if src_album:
+                            elem_copy["source_missing"] = True
+                    elif elem.get("type") == "document" and is_pdf:
+                        elem_copy["document_url"] = f"/api/document/{space}/{resolved_enc}/{filename_enc}"
+                    else:
+                        # sm/m/xl fürs Web, full (4096 px, additiv 09/2026) für
+                        # die native App — Schema zentral in deps.media_urls().
+                        # v = Kurz-Cache-Schlüssel → immutable-Caching beim Client.
+                        elem_copy["thumbnails"], elem_copy["original"] = media_urls(
+                            space, resolved_album, filename,
+                            version=etag_for(file_path)[:16],
+                        )
+                        # Darf MPD diese Datei ueberschreiben? Nur die
+                        # FORMAT-Haelfte der Antwort — die Rechte-Haelfte
+                        # steht in `read_only` unten und in `rights`
+                        # (/api/whoami). Der Stift braucht beides.
+                        elem_copy["editable_format"] = is_editable(filename)
 
-            elements_enriched.append(elem_copy)
+                elements_enriched.append(elem_copy)
 
-        # Was im Ordner liegt, aber in keinem Element steht — der dezente
-        # Hinweis im Album (08.09.2026). Ein iterdir je Aufruf; die Datei-
-        # liste selbst holt der Einfuege-Dialog bei Bedarf.
-        from core.media_types import unassigned_in
-        unassigned_count = len(unassigned_in(album_dir, album_data))
+            # Was im Ordner liegt, aber in keinem Element steht — der dezente
+            # Hinweis im Album (08.09.2026). Ein iterdir je Aufruf; die Datei-
+            # liste selbst holt der Einfuege-Dialog bei Bedarf.
+            from core.media_types import unassigned_in
+            unassigned_count = len(unassigned_in(album_dir, album_data))
+            return elements_enriched, unassigned_count
+
+        elements_enriched, unassigned_count = await asyncio.to_thread(_enrich)
 
         return {
             "meta"            : album_data["meta"],
