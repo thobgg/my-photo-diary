@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core.thumb_pipeline import compute_photo_meta, etag_for
 from core.i18n import t as _t
-from core.media_types import is_editable
+from core.media_types import PHOTO_EXTS, is_editable
 from routers.deps import (
     require_session, get_api, get_path, is_readonly, available_spaces,
     media_urls, _PHOTO_EXTS, _MEDIA_EXTS,
@@ -330,6 +330,23 @@ def _migrate_hidden_to_locked(album_data: dict) -> bool:
 # Internal loader helpers
 # ---------------------------------------------------------------------------
 
+# BlurHash von Titelbildern, die kein Foto-Element des Albums sind
+# (cover.<ext> aus cover-from-source) oder deren Element den Wert noch nicht
+# traegt. Einmal je Datei und Aenderungsstand berechnet, im Prozess gehalten;
+# nach einem Neustart rechnet der erste Listenabruf neu.
+_COVER_BLURHASH: dict = {}
+
+
+def _cover_blurhash_sync(path: Path) -> Optional[str]:
+    try:
+        key = (str(path), path.stat().st_mtime_ns)
+    except OSError:
+        return None
+    if key not in _COVER_BLURHASH:
+        _COVER_BLURHASH[key] = compute_photo_meta(path).get("blurhash") or None
+    return _COVER_BLURHASH[key]
+
+
 def _load_one_album_sync(album_json_path: Path, folder: dict, folder_name: str,
                          space: str, read_only: bool):
     """Read one album.json from disk and assemble the listing entry.
@@ -345,13 +362,16 @@ def _load_one_album_sync(album_json_path: Path, folder: dict, folder_name: str,
         video_count = sum(1 for e in elements if e.get("type") == "video")
         # BlurHash des Titelbilds (additiv 30.12.2026): Platzhalter fuer die
         # Albenliste. Steht schon in der album.json, kein weiterer Zugriff.
-        # Fehlt, wenn das Titelbild kein Element des Albums ist (cover.<ext>).
         thumb = album_data["meta"].get("thumbnail", "")
         thumb_blurhash = next(
             (e.get("blurhash") for e in elements
              if thumb and e.get("type") == "photo" and e.get("file") == thumb),
             None,
         ) or None
+        # Titelbild ohne Wert in der album.json (cover.<ext> oder noch nicht
+        # angereichert): aus der Datei rechnen, je Datei einmal.
+        if not thumb_blurhash and thumb and Path(thumb).suffix.lower() in PHOTO_EXTS:
+            thumb_blurhash = _cover_blurhash_sync(album_json_path.parent / thumb)
         return {
             "id"             : folder["id"],
             "name"           : folder_name,

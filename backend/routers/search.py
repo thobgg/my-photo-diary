@@ -171,6 +171,9 @@ def _build_index_sync(personal_path=None, personal_owner=None):
                 thumb    = meta.get("thumbnail", "")
 
                 context_photos = _find_context_photos(elements, thumb)
+                # BlurHash des Vorschaubilds je Treffer (additiv 30.12.2026)
+                bh_of = {e.get("file"): e.get("blurhash") for e in elements
+                         if e.get("type") == "photo" and e.get("blurhash")}
 
                 # Album entry
                 album_text = " ".join(filter(None, [
@@ -188,6 +191,7 @@ def _build_index_sync(personal_path=None, personal_owner=None):
                     "text_norm": _normalize(album_text),
                     "thumbnail": thumb,
                     "context_photo": thumb,
+                    "blurhash": bh_of.get(thumb),
                 })
 
                 # Link elements (PDX v1.4.1): Titel und Notiz sind vom
@@ -213,6 +217,7 @@ def _build_index_sync(personal_path=None, personal_owner=None):
                         "text_norm": _normalize(link_text),
                         "thumbnail": photo,
                         "context_photo": photo,
+                        "blurhash": bh_of.get(photo),
                         "element_id": elem.get("id", ""),
                     })
 
@@ -233,6 +238,7 @@ def _build_index_sync(personal_path=None, personal_owner=None):
                             # Das Frontend erwartet diese drei: Sprungmarke,
                             # Vorschaubild je Treffer und Stil-Pille.
                             "context_photo": photo,
+                            "blurhash": bh_of.get(photo),
                             "element_id": elem.get("id", ""),
                             "style": elem.get("style", ""),
                         })
@@ -240,8 +246,9 @@ def _build_index_sync(personal_path=None, personal_owner=None):
         # Sicherheits-Audit 02.09.2026 (H3): Der Index ist global, enthält
         # aber den Personal-Space des auslösenden Nutzers — Personal-Einträge
         # tragen deshalb den Eigentümer, search() filtert darauf. format=2
-        # erzwingt den Neubau alter Indizes ohne owner-Feld.
-        index["format"] = 2
+        # erzwingt den Neubau alter Indizes ohne owner-Feld, format=3 den
+        # der Indizes ohne blurhash (30.12.2026).
+        index["format"] = 3
         for e in index["entries"]:
             if e["space"] == "personal":
                 e["owner"] = personal_owner
@@ -325,7 +332,7 @@ async def search(
         raise HTTPException(500, _t("search.index_error", request, {"msg": str(e)}))
 
     # Alt-Index ohne owner-Felder (H3): verwerfen und neu bauen lassen.
-    if index.get("format") != 2:
+    if index.get("format") != 3:
         invalidate_search_index()
         if not _build_running:
             background_tasks.add_task(_build_index_sync, session.personal_path, session.user)

@@ -534,6 +534,7 @@
                         album_title: r.album_title,
                         year       : r.year,
                         thumbnail  : r.thumbnail,
+                        blurhash   : r.type === 'album' ? r.blurhash : null,
                         items      : [],
                     };
                 }
@@ -545,6 +546,10 @@
 
             summary.innerHTML = `<strong>${results.length}</strong> ${results.length === 1 ? 'Treffer' : 'Treffer'} in <strong>${totalAlbums}</strong> ${totalAlbums === 1 ? 'Album' : 'Alben'}`;
             summary.style.display = 'block';
+
+            // BlurHash als Platzhalter hinter dem Vorschaubild.
+            const bhStyle = bh => (bh && window.MPDBlurHash)
+                ? ` style="background-image:url('${window.MPDBlurHash.toDataURL(bh, 32, 32)}');background-size:cover"` : '';
 
             let html = '';
             groupList.forEach(group => {
@@ -558,7 +563,7 @@
                 html += `<div class="album-group">
                     <div class="album-group-header" onclick="toggleGroup(this)">
                         ${thumbUrl
-                            ? `<img class="album-group-thumb" src="${thumbUrl}" alt="" loading="lazy">`
+                            ? `<img class="album-group-thumb" src="${thumbUrl}" alt="" loading="lazy"${bhStyle(group.blurhash)}>`
                             : `<div class="album-group-thumb-ph">📷</div>`}
                         <div class="album-group-info">
                             <div class="album-group-title">${escHtml(group.album_title)}</div>
@@ -582,7 +587,7 @@
 
                     html += `<div class="result-item">
                         ${ctxThumb
-                            ? `<img class="result-context-thumb" src="${ctxThumb}" alt="" loading="lazy">`
+                            ? `<img class="result-context-thumb" src="${ctxThumb}" alt="" loading="lazy"${bhStyle(r.blurhash)}>`
                             : `<div class="result-context-ph">📷</div>`}
                         <div class="result-body">
                             <div class="result-snippet">${r.snippet}</div>
@@ -623,5 +628,6 @@
         }
     </script>
     <script src="/js/theme.js?v=3"></script>
+    <script src="/js/blurhash.js"></script>
 </body>
 </html>

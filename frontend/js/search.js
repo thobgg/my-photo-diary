@@ -115,7 +115,7 @@
 
             item.innerHTML = `
                 <div class="mpd-drop-thumb">
-                    ${thumbUrl ? `<img src="${thumbUrl}" alt="" loading="lazy">` : '<span class="mpd-drop-thumb-placeholder">📷</span>'}
+                    ${thumbUrl ? `<img src="${thumbUrl}" alt="" loading="lazy"${(r.blurhash && window.MPDBlurHash) ? ` style="background-image:url('${window.MPDBlurHash.toDataURL(r.blurhash, 32, 32)}');background-size:cover"` : ''}>` : '<span class="mpd-drop-thumb-placeholder">📷</span>'}
                 </div>
                 <div class="mpd-drop-body">
                     <div class="mpd-drop-album">${escHtml(r.album_title)} <span class="mpd-drop-year">${r.year}</span>${stylePill}</div>

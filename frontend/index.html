@@ -584,8 +584,14 @@
 
             const badgeLabel = album.space === 'personal' ? 'personal' : 'shared';
 
+            // BlurHash als Platzhalter, bis das Titelbild geladen ist.
+            const coverBh = (album.thumbnail_blurhash && window.MPDBlurHash)
+                ? window.MPDBlurHash.toDataURL(album.thumbnail_blurhash, 32, 32) : '';
+            const coverBhStyle = coverBh
+                ? ` style="background-image:url('${coverBh}');background-size:cover;background-position:center"` : '';
+
             card.innerHTML = `
-                <div class="album-cover">
+                <div class="album-cover"${coverBhStyle}>
                     <div class="album-cover-blur" aria-hidden="true" style="background-image:url('${thumbnailUrl}')"></div>
                     <img class="album-cover-img" src="${thumbnailUrl}" alt="${escapeHtml(album.title)}" loading="lazy" decoding="async">
                 </div>
@@ -2591,6 +2597,7 @@
             }
         });
     </script>
+    <script src="/js/blurhash.js"></script>
     <script src="/js/search.js"></script>
     <script src="/js/theme.js?v=3"></script>
     <script src="/js/photo-zoom.js"></script>
