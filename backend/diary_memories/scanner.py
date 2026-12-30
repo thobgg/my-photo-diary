@@ -48,7 +48,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from core.exif import get_photo_meta_cached, photo_time
 from core.thumb_pipeline import etag_for
-from core.geocoder import get_location
+# Ortsname ueber geo_reverse: derselbe Dienst wie core.geocoder, aber mit
+# Zwischenspeicher auf der Platte. Mit dem reinen RAM-Cache fragte der erste
+# Scan nach jedem Neustart alle Orte des Tages neu ab (1,1 s Abstand je
+# Abfrage) und brauchte rund 95 s statt 11 (gemessen 30.12.2026).
+from geo_reverse import reverse_city
 
 # ── Rangfolge (08.09.2026) ───────────────────────────
 # „Bei Erinnerungen sollten nicht 100 Bilder kommen, sondern eine
@@ -308,7 +312,7 @@ def scan(
             # GPS → city name
             location = ""
             if photo["gps"]:
-                city = get_location(photo["gps"][0], photo["gps"][1])
+                city = reverse_city(photo["gps"][0], photo["gps"][1])
                 location = city or ""
 
             enriched.append({
