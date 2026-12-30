@@ -7,6 +7,7 @@ Port 8089 (V1 runs in parallel on 8088)
 import asyncio
 from datetime import datetime, timedelta
 import logging
+import time
 from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -24,6 +25,7 @@ from core.session import (
     login, logout, get_session, request_token, COOKIE_NAME, SESSION_MAX_AGE,
 )
 from core import ratelimit
+from core import reqtiming
 from core import userdb
 from core.i18n import t as _t
 # Der Scheduler gehoert dem Kern (19.09.2026, core/scheduler.py): Aufraeumen,
@@ -303,6 +305,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 return JSONResponse({"detail": "Nicht eingeloggt"}, status_code=401)
             return RedirectResponse("/login", status_code=302)
 
+        # Fuer require_session() in den Routern (routers/deps.py)
+        request.state.mpd_session = session
+
         # Demo session: strictly read-only (except /api/logout)
         if session.is_demo and request.method not in ("GET", "HEAD"):
             if path != "/api/logout":
@@ -354,7 +359,12 @@ _SECURITY_HEADERS = {
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
+    # Aeusserste Schicht — misst deshalb auch gleich die Dauer des Abrufs
+    # (core/reqtiming.py: langsame einzeln, Bildabrufe gesammelt).
+    t0 = time.perf_counter()
     response = await call_next(request)
+    reqtiming.record(request.url.path, (time.perf_counter() - t0) * 1000,
+                     response.status_code)
     for k, v in _SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
     # Share pages stricter: no referrer to outside (overrides the

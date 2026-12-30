@@ -23,6 +23,11 @@ from config import PHOTO_PATH_SHARED
 
 def require_session(request: Request) -> Session:
     """Read session from bearer header (native app) or cookie. 401 when not logged in."""
+    # Die AuthMiddleware hat die Sitzung fuer diesen Request schon geprueft
+    # und abgelegt — kein zweiter Datenbankzugriff je Abruf.
+    cached = getattr(request.state, "mpd_session", None)
+    if cached is not None:
+        return cached
     token = request_token(request)
     if not token:
         raise HTTPException(401, _t("common.not_logged_in", request))

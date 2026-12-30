@@ -46,6 +46,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_user    ON sessions(user);
 
 _lock = threading.Lock()
 _conn: Optional[sqlite3.Connection] = None
+_LAST_SEEN_STEP_S = 60
 _cleanup_counter = 0
 
 
@@ -143,7 +144,7 @@ def get(token: Optional[str]) -> Optional[SessionRow]:
     """
     Read session by plain token.
     - None if unknown/expired
-    - On valid session: update last_seen
+    - On valid session: update last_seen (at most once a minute)
     - Every ~100 reads: delete expired sessions (cleanup on-path)
     """
     global _cleanup_counter
@@ -162,9 +163,13 @@ def get(token: Optional[str]) -> Optional[SessionRow]:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (th,))
             logger.info("Expired session removed: %s", r["user"])
             return None
-        conn.execute(
-            "UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (now, th)
-        )
+        # Hoechstens einmal je Minute schreiben: ein Album oeffnen sind
+        # hunderte Bildabrufe, und jeder war ein Schreibzugriff auf die
+        # Sitzungs-Datenbank. last_seen dient nur der Sitzungsliste.
+        if now - r["last_seen"] >= _LAST_SEEN_STEP_S:
+            conn.execute(
+                "UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (now, th)
+            )
 
         _cleanup_counter += 1
         if _cleanup_counter >= 100:
