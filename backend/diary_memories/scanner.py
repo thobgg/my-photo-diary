@@ -248,6 +248,9 @@ def scan(
                 "year"     : photo_date.year,
                 "gps"      : meta["gps"],
                 "filepath" : filepath,
+                # Additiv 30.12.2026: Platzhalter fuer die App, steht schon
+                # in der album.json.
+                "blurhash" : elem.get("blurhash") or None,
                 # Uhrzeit nur fuer Treffer (wenige je Tag) — s. photo_time
                 "dt"       : photo_time(filepath),
             })
@@ -312,6 +315,7 @@ def scan(
                 "filename"     : photo["filename"],
                 "album"        : photo["album"],
                 "thumbnail_url": thumbnail_url,
+                "blurhash"     : photo.get("blurhash"),
                 "location"     : location,
                 "lat"          : photo["gps"][0] if photo["gps"] else None,
                 "lon"          : photo["gps"][1] if photo["gps"] else None,

@@ -343,6 +343,15 @@ def _load_one_album_sync(album_json_path: Path, folder: dict, folder_name: str,
         elements    = album_data.get("elements", [])
         photo_count = sum(1 for e in elements if e.get("type") == "photo")
         video_count = sum(1 for e in elements if e.get("type") == "video")
+        # BlurHash des Titelbilds (additiv 30.12.2026): Platzhalter fuer die
+        # Albenliste. Steht schon in der album.json, kein weiterer Zugriff.
+        # Fehlt, wenn das Titelbild kein Element des Albums ist (cover.<ext>).
+        thumb = album_data["meta"].get("thumbnail", "")
+        thumb_blurhash = next(
+            (e.get("blurhash") for e in elements
+             if thumb and e.get("type") == "photo" and e.get("file") == thumb),
+            None,
+        ) or None
         return {
             "id"             : folder["id"],
             "name"           : folder_name,
@@ -351,6 +360,7 @@ def _load_one_album_sync(album_json_path: Path, folder: dict, folder_name: str,
             "read_only"      : read_only,
             "thumbnail"      : album_data["meta"].get("thumbnail", ""),
             "thumbnail_crop" : album_data["meta"].get("thumbnail_crop"),
+            "thumbnail_blurhash": thumb_blurhash,
             "year"           : album_data["meta"].get("year", 0),
             "title"          : album_data["meta"].get("title", folder_name),
             "description"    : album_data["meta"].get("description", ""),
