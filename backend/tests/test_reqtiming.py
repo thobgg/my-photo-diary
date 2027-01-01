@@ -19,6 +19,15 @@ def test_slow_request_gets_its_own_line(caplog):
     assert len(lines) == 1 and "900 ms" in lines[0] and "/api/albums" in lines[0]
 
 
+def test_longpoll_is_not_reported_as_slow(caplog):
+    """Der Long-Poll haelt die Antwort absichtlich bis zu 25 s offen."""
+    caplog.set_level(logging.INFO, logger="core.reqtiming")
+    reqtiming.record("/api/notify/pull", 25004, 200)
+    assert _lines(caplog) == []
+    reqtiming.record("/api/notify/list", 25004, 200)      # der Rest weiter
+    assert len(_lines(caplog)) == 1
+
+
 def test_thumbnails_are_summarised_not_listed(caplog):
     caplog.set_level(logging.INFO, logger="core.reqtiming")
     reqtiming.flush()

@@ -27,6 +27,12 @@ BATCH_MAX = 500        # … oder wenn so viele zusammengekommen sind
 
 _THUMB_PREFIX = "/api/thumbnail/"
 
+# Abrufe, die ABSICHTLICH lange offen bleiben: Der Long-Poll der
+# Benachrichtigungen wartet bis zu 25 s auf ein Ereignis. Als „Langsamer
+# Abruf" gemeldet, stand er in zwei Tagen 102-mal im Log und verdeckte die
+# echten.
+_WAITING = ("/api/notify/pull",)
+
 _lock = threading.Lock()
 _samples: list = []
 _batch_start = 0.0
@@ -45,7 +51,7 @@ def record(path: str, ms: float, status: int, now: float = None) -> None:
     """Einen Abruf verbuchen. `now` nur fuer Tests."""
     if not path.startswith("/api/"):
         return
-    if ms >= SLOW_MS:
+    if ms >= SLOW_MS and path not in _WAITING:
         logger.info("Langsamer Abruf: %d ms, HTTP %s, %s", ms, status, path)
     if not path.startswith(_THUMB_PREFIX):
         return
