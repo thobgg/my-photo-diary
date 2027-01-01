@@ -17,6 +17,7 @@ Change v1.3:
 
 import re
 import json
+import math
 import struct
 import logging
 from datetime import date, datetime
@@ -90,38 +91,76 @@ def _date_from_filename(filename: str) -> Optional[date]:
 # GPS
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _parse_gps(gps_info: dict) -> Optional[tuple]:
-    """Converts raw GPSInfo data to (lat, lon) decimal degrees."""
+def ist_ort(lat, lon) -> bool:
+    """Ist das Zahlenpaar ein Aufnahmeort?
+
+    Genau 0°/0° gilt als „kein Ort". Dort, im Atlantik vor Westafrika,
+    landet alles, was eine Ortsangabe traegt, aber keine hat: Android gibt
+    Apps ohne das Recht ACCESS_MEDIA_LOCATION Fotos mit genullten GPS-Werten
+    heraus (so kamen die Sicherungen der eigenen App bis 1.26.3 an), manche
+    Kameras schreiben Nullen, solange sie keinen Empfang haben. Immich
+    uebernimmt 0/0 aus demselben Grund nicht. Die Datei bleibt, wie sie ist —
+    hier wird nur gelesen.
+    """
     try:
-        gps = {GPSTAGS.get(k, k): v for k, v in gps_info.items()}
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(lat) and math.isfinite(lon) and not (lat == 0 and lon == 0)
 
-        lat = _dms_to_decimal(gps['GPSLatitude'],  gps.get('GPSLatitudeRef',  'N'))
-        lon = _dms_to_decimal(gps['GPSLongitude'], gps.get('GPSLongitudeRef', 'E'))
 
-        if lat is None or lon is None:
-            return None
-        return (lat, lon)
+def _bruch(wert) -> float:
+    """EXIF-Bruch als Zahl. Ein Nenner 0 ist keine Zahl, sondern eine
+    fehlende Angabe (das genullte Muster 0/0) — ValueError statt 0.0."""
+    if hasattr(wert, "numerator") and hasattr(wert, "denominator"):
+        if not wert.denominator:
+            raise ValueError("Nenner 0")
+        return wert.numerator / wert.denominator
+    if isinstance(wert, tuple):
+        if len(wert) != 2 or not wert[1]:
+            raise ValueError("Nenner 0")
+        return wert[0] / wert[1]
+    zahl = float(wert)
+    if not math.isfinite(zahl):
+        raise ValueError("keine Zahl")
+    return zahl
 
-    except (KeyError, TypeError, struct.error) as e:
+
+def _grad(dms, ref) -> float:
+    d, m, s = (_bruch(x) for x in dms)
+    wert = d + m / 60 + s / 3600
+    if isinstance(ref, bytes):
+        ref = ref.decode("ascii", "ignore")
+    return -wert if str(ref).strip("\x00 ").upper() in ("S", "W") else wert
+
+
+def gps_koordinaten(gps: dict) -> Optional[tuple]:
+    """(Breite, Laenge) in Dezimalgrad aus dem GPS-Block mit Klartext-
+    Schluesseln (GPSLatitude, GPSLatitudeRef, …) — oder None, wenn die Datei
+    keinen Aufnahmeort nennt. Die EINE Stelle dafuer: Info-Blatt, Statistik
+    und Erinnerungen lesen alle hier, damit sie nicht auseinanderlaufen.
+    Gerundet wird beim Aufrufer."""
+    try:
+        lat = _grad(gps["GPSLatitude"],  gps.get("GPSLatitudeRef",  "N"))
+        lon = _grad(gps["GPSLongitude"], gps.get("GPSLongitudeRef", "E"))
+    except (KeyError, TypeError, ValueError, IndexError, ZeroDivisionError, struct.error) as e:
         log.debug("GPS parse error: %s", e)
         return None
+    return (lat, lon) if ist_ort(lat, lon) else None
 
 
-def _dms_to_decimal(dms, ref: str) -> Optional[float]:
-    """
-    Degrees/minutes/seconds → decimal degrees.
-    Pillow returns either IFDRational tuples or float tuples.
-    """
+def gps_hoehe(gps: dict) -> Optional[int]:
+    """Hoehe in Metern oder None (fehlt oder genullt)."""
     try:
-        d = float(dms[0])
-        m = float(dms[1])
-        s = float(dms[2])
-        decimal = d + m / 60 + s / 3600
-        if ref in ('S', 'W'):
-            decimal = -decimal
-        return round(decimal, 7)
-    except (IndexError, TypeError, ZeroDivisionError):
+        return int(_bruch(gps["GPSAltitude"]))
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
         return None
+
+
+def _parse_gps(gps_info: dict) -> Optional[tuple]:
+    """Converts raw GPSInfo data to (lat, lon) decimal degrees."""
+    ort = gps_koordinaten({GPSTAGS.get(k, k): v for k, v in gps_info.items()})
+    return (round(ort[0], 7), round(ort[1], 7)) if ort else None
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -253,7 +292,8 @@ def get_photo_meta_cached(filepath: Path, album_dir: Path) -> dict:
         g     = entry.get("gps")
         return {
             "date": date.fromisoformat(d) if d else None,
-            "gps" : tuple(g) if g else None,
+            # Gemerktes aus der Zeit vor dem Filter kann 0/0 oder NaN sein
+            "gps" : tuple(g) if g and len(g) == 2 and ist_ort(g[0], g[1]) else None,
         }
 
     # Cache miss → read EXIF

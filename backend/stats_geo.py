@@ -23,6 +23,7 @@ GEO_CACHE_FILE   = "mpd_stats_geo.json"
 COORD_CACHE_FILE = "mpd_geo_coord_cache.json"   # permanent – never delete!
 CACHE_SUBDIR     = ".mpd_cache"
 from config import MAPTILER_KEY
+from core.exif import ist_ort
 
 
 def _geo_cache_path(photo_base: Path) -> Path:
@@ -188,7 +189,7 @@ def run_geocoding(photo_base: Path, progress_callback=None) -> dict:
                 continue
             lat = photo.get("lat")
             lon = photo.get("lon")
-            if lat is None or lon is None:
+            if lat is None or lon is None or not ist_ort(lat, lon):
                 continue
             key = f"{round(lat,2)},{round(lon,2)}"
             if key not in point_map:

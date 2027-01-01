@@ -12,6 +12,7 @@ from fastapi.responses import Response, FileResponse
 from PIL import Image
 from PIL.ExifTags import TAGS, GPSTAGS
 
+from core.exif import gps_hoehe, gps_koordinaten
 from core.http_range import ranged_file_response
 from core.i18n import t as _t
 from core import photo_edit
@@ -418,18 +419,15 @@ def extract_exif(image_path: Path) -> dict:
             gps_named = {GPSTAGS.get(t, t): v for t, v in gps_raw.items()}
             gps = {}
 
-            def dms_to_decimal(dms, ref):
-                d, m, s = [rational_to_float(x) for x in dms]
-                val = d + m / 60 + s / 3600
-                return -val if ref in ("S", "W") else val
-
-            if "GPSLatitude" in gps_named and "GPSLatitudeRef" in gps_named:
-                gps["lat"] = round(dms_to_decimal(gps_named["GPSLatitude"], gps_named["GPSLatitudeRef"]), 6)
-            if "GPSLongitude" in gps_named and "GPSLongitudeRef" in gps_named:
-                gps["lon"] = round(dms_to_decimal(gps_named["GPSLongitude"], gps_named["GPSLongitudeRef"]), 6)
-            if "GPSAltitude" in gps_named:
-                try: gps["altitude"] = int(rational_to_float(gps_named["GPSAltitude"]))
-                except Exception: pass
+            # Ort und Hoehe aus der gemeinsamen Stelle: 0°/0° und genullte
+            # Werte sind „kein Ort", nicht ein Punkt im Atlantik.
+            ort = gps_koordinaten(gps_named)
+            if ort:
+                gps["lat"] = round(ort[0], 6)
+                gps["lon"] = round(ort[1], 6)
+            hoehe = gps_hoehe(gps_named)
+            if hoehe is not None:
+                gps["altitude"] = hoehe
 
             if gps:
                 result["gps"] = gps

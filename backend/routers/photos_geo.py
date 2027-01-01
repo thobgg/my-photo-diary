@@ -29,7 +29,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from core.exif import filename_datetime
+from core.exif import filename_datetime, ist_ort
 from core.i18n import t as _t
 from routers.deps import available_spaces, get_path, require_session
 
@@ -114,6 +114,9 @@ def _build(space: str, base: Path) -> tuple:
                 continue
             lat, lon = photo.get("lat"), photo.get("lon")
             if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+                continue
+            # Der Cache kann aus der Zeit vor dem Filter 0/0 tragen
+            if not ist_ort(lat, lon):
                 continue
             fname = photo.get("file")
             if not fname:

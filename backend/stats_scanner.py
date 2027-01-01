@@ -13,6 +13,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from core.exif import gps_koordinaten
 from core.media_types import PHOTO_EXTS as _PHOTO_EXTS
 
 logger = logging.getLogger(__name__)
@@ -178,20 +179,14 @@ def _parse_pillow(image_path: Path) -> dict:
         if "GPSInfo" in exif:
             gps_raw = {GPSTAGS.get(t, t): v for t, v in exif["GPSInfo"].items()}
 
-            def dms(dms_val, ref):
-                def r(x):
-                    return x.numerator / x.denominator if hasattr(x, "numerator") \
-                        else (x[0]/x[1] if isinstance(x, tuple) else float(x))
-                d, m, s = [r(x) for x in dms_val]
-                val = d + m/60 + s/3600
-                return -val if ref in ("S", "W") else val
-
-            if "GPSLatitude" in gps_raw and "GPSLongitude" in gps_raw:
+            # Gemeinsame Stelle (core/exif.py): 0°/0° und genullte Werte
+            # sind „kein Ort". Vorher warf ein Nenner 0 hier eine Ausnahme,
+            # und das Foto verlor in der Statistik auch Kamera und Datum.
+            ort = gps_koordinaten(gps_raw)
+            if ort:
                 result["has_gps"] = True
-                result["lat"] = round(dms(gps_raw["GPSLatitude"],
-                                          gps_raw.get("GPSLatitudeRef", "N")), 4)
-                result["lon"] = round(dms(gps_raw["GPSLongitude"],
-                                          gps_raw.get("GPSLongitudeRef", "E")), 4)
+                result["lat"] = round(ort[0], 4)
+                result["lon"] = round(ort[1], 4)
             else:
                 result["has_gps"] = False
         else:
