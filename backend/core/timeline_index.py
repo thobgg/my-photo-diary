@@ -23,6 +23,7 @@ Foto-Editor) — plus TTL, weil Dateien auch an der API vorbei dazukommen
 (Synology-Photos-Upload direkt ins Dateisystem).
 """
 
+import asyncio
 import json
 import re
 import logging
@@ -50,6 +51,15 @@ _SKIP_DIRS = {"@eaDir", "#recycle"}
 
 _building: set = set()
 
+# Zaehler der Invalidierungen. Ein Bau, waehrend dessen jemand geschrieben
+# hat, zeigt den Stand VOR dem Schreiben — er darf nicht als frisch gelten.
+_gen = 0
+# Je Bestand hoechstens EIN Bau zur selben Zeit (Thread-Seite) …
+_build_locks: Dict[str, threading.Lock] = {}
+# … und je Bestand ein gemeinsamer Auftrag fuer alle wartenden Abrufe
+# (Hauptschleife; nur von dort angefasst).
+_pending: Dict[str, "asyncio.Future"] = {}
+
 
 def invalidate_timeline_index() -> None:
     """Harte Invalidierung nach Schreibvorgängen: Index löschen, der
@@ -58,7 +68,9 @@ def invalidate_timeline_index() -> None:
     Stale-Serve gibt es bewusst NUR beim TTL-Ablauf (get_index):
     dort bremst der Neubau sonst regelmäßig das Laden, ohne dass
     jemand auf frische Daten wartet."""
+    global _gen
     with _lock:
+        _gen += 1
         if _index:
             _index.clear()
             logger.info("Timeline index invalidated")
@@ -69,12 +81,16 @@ def _rebuild_in_background(base: Path, key: str) -> None:
         if key in _building:
             return
         _building.add(key)
+        gen = _gen
 
     def _job():
         try:
             items = _build(base)
             with _lock:
-                _index[key] = (time.time(), items)
+                # Wurde inzwischen geschrieben, ist dieser Stand schon
+                # ueberholt: verwerfen, der naechste Abruf baut neu.
+                if gen == _gen:
+                    _index[key] = (time.time(), items)
         except Exception as e:
             logger.error("Timeline rebuild failed (%s): %s", key, e)
         finally:
@@ -84,11 +100,40 @@ def _rebuild_in_background(base: Path, key: str) -> None:
     threading.Thread(target=_job, name="timeline-rebuild", daemon=True).start()
 
 
+def _build_and_store(base: Path, key: str) -> List[dict]:
+    """Index bauen und ablegen — je Bestand nur EINMAL zur selben Zeit.
+
+    Bis 01.01.2027 baute jeder Abruf, der keinen Stand vorfand, selbst.
+    Nach einem Upload kamen so acht Abrufe der App zusammen, jeder lief
+    den ganzen Dateibaum ab (Log 31.12.2026, 23:05: achtmal 34 bis 35 s
+    fuer denselben Bestand). Wer jetzt dazukommt, wartet auf den
+    laufenden Bau und nimmt dessen Ergebnis."""
+    with _lock:
+        build_lock = _build_locks.setdefault(key, threading.Lock())
+    with build_lock:
+        items: List[dict] = []
+        for _ in range(3):
+            with _lock:
+                hit = _index.get(key)
+                gen = _gen
+            if hit:
+                return hit[1]
+            items = _build(base)
+            with _lock:
+                if gen == _gen:
+                    _index[key] = (time.time(), items)
+                    return items
+            # Waehrend des Baus wurde geschrieben: noch einmal, damit der
+            # Abruf die Aenderung sieht. Nach drei Anlaeufen gilt der
+            # letzte Stand fuer diesen Abruf, ohne ihn abzulegen.
+        return items
+
+
 def get_index(base: Path) -> List[dict]:
     """Index für einen Space holen. Frisch → direkt; abgelaufen → alten
     Stand sofort liefern + Hintergrund-Neubau; noch nie gebaut →
-    synchron (einmalig). Blockierend nur im letzten Fall — im Router
-    via asyncio.to_thread aufrufen."""
+    synchron (einmalig). Blockierend nur im letzten Fall — aus einer
+    Route get_index_async nehmen."""
     key = str(base)
     now = time.time()
     with _lock:
@@ -97,10 +142,38 @@ def get_index(base: Path) -> List[dict]:
         if now - hit[0] >= _TTL_SECONDS:
             _rebuild_in_background(base, key)
         return hit[1]
-    items = _build(base)
+    return _build_and_store(base, key)
+
+
+async def get_index_async(base: Path) -> List[dict]:
+    """Wie get_index, fuer Routen. Liegt ein Stand vor, kostet der Aufruf
+    nichts. Muss gebaut werden, teilen sich alle wartenden Abrufe EINEN
+    Thread: sonst belegte jeder einen Platz im kleinen Thread-Vorrat der
+    Hauptschleife (acht bei vier Kernen), und fuer Alben und Bilder
+    blieb waehrend des Baus keiner uebrig."""
+    key = str(base)
     with _lock:
-        _index[key] = (time.time(), items)
-    return items
+        hit = _index.get(key)
+    if hit:
+        if time.time() - hit[0] >= _TTL_SECONDS:
+            _rebuild_in_background(base, key)
+        return hit[1]
+
+    loop = asyncio.get_running_loop()
+    fut = _pending.get(key)
+    if fut is None or fut.done() or fut.get_loop() is not loop:
+        fut = asyncio.ensure_future(asyncio.to_thread(_build_and_store, base, key))
+        _pending[key] = fut
+
+        def _fertig(f, k=key):
+            if _pending.get(k) is f:
+                _pending.pop(k, None)
+            if not f.cancelled():
+                f.exception()  # abgeholt, auch wenn niemand mehr wartet
+
+        fut.add_done_callback(_fertig)
+    # shield: bricht ein Client ab, laeuft der Bau fuer die anderen weiter.
+    return await asyncio.shield(fut)
 
 
 def _resolve_datetime(f: Path, album_dir: Path) -> Tuple[datetime, str]:
