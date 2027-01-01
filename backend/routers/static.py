@@ -3,9 +3,10 @@ routers/static.py
 My Photo Diary v2 – static files and health endpoint (session-based)
 """
 
+import os
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from core.i18n import t as _t
 from routers.deps import require_session, available_spaces, user_modules
 
@@ -36,6 +37,29 @@ _FRONTEND = Path(__file__).parent.parent.parent / "frontend"
 # Cache-Buster nichts. /tours und /trails fehlte das bis 05.09.2026;
 # der MPDTours-WebView zeigte deshalb tagelang eine alte Fassung.
 _HTML_NO_STORE = {"Cache-Control": "no-store"}
+
+# Eigene Skripte und Stylesheets: speichern erlaubt, aber vor JEDER
+# Verwendung beim Server nachfragen (`no-cache` heisst genau das, nicht
+# „nicht speichern"). Unveraendert → 304 ohne Inhalt, geaendert → neue
+# Datei. Damit ist die Datei so aktuell wie mit `no-store`, wird aber
+# nicht bei jedem Seitenaufruf neu uebertragen (Album-Seite: 29 Dateien,
+# 834 KB). Das `?v=N` im HTML bleibt Pflicht fuer Proxys und WebView.
+_REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+def _revalidated_file(request: Request, path: Path, media_type: str):
+    """Datei mit ETag ausliefern; passt If-None-Match, nur 304."""
+    stat = os.stat(path)
+    response = FileResponse(path, media_type=media_type, stat_result=stat,
+                            headers=_REVALIDATE)
+    etag = response.headers.get("etag")
+    wanted = request.headers.get("if-none-match")
+    if etag and wanted:
+        tags = [t.strip().removeprefix("W/") for t in wanted.split(",")]
+        if etag in tags or wanted.strip() == "*":
+            return Response(status_code=304,
+                            headers={"ETag": etag, **_REVALIDATE})
+    return response
 
 
 @router.get("/")
@@ -128,25 +152,23 @@ async def trails_page(request: Request):
 
 @router.get("/css/{filename}")
 async def get_css(filename: str, request: Request):
-    """CSS wie JS ohne Zwischenspeicher (13.09.2026).
+    """CSS wie JS: immer aktuell, aber nicht jedes Mal neu uebertragen.
 
-    Bis heute ging CSS mit den Vorgabe-Headern raus. Das `?v=N` im HTML war
-    damit die EINZIGE Absicherung gegen alte Dateien — anders als bei /js/
-    und HTML, die `no-store` bekommen, und anders als von ARCHITEKTUR.md
-    beschrieben („zwei Netze fangen das ab"). CSS lag in keinem der beiden.
+    Vorgeschichte (13.09.2026): CSS ging mit den Vorgabe-Headern raus, das
+    `?v=N` im HTML war die einzige Absicherung gegen alte Dateien. Eine
+    Aenderung am Zuschnitt-Editor kam deshalb beim Nutzer nie an, weil die
+    Nummer nicht hochgesetzt war. Seither `no-store`.
 
-    Aufgefallen an einer Aenderung am Zuschnitt-Editor: Das JS lief, das
-    zugehoerige CSS kam beim Nutzer nie an, weil die Nummer nicht
-    hochgesetzt war — und ohne Header merkt das niemand, auch nicht mit
-    hartem Reload. Die elf CSS-Dateien sind zusammen 260 KB, das faellt
-    gegen eine falsch dargestellte Oberflaeche nicht ins Gewicht.
+    Seit 01.01.2027 `no-cache` mit ETag (siehe _revalidated_file): der
+    Browser fragt bei jedem Aufruf nach und bekommt eine geaenderte Datei
+    sofort — dieselbe Sicherheit, ohne die Datei jedes Mal neu zu laden.
 
     Die Nummer im HTML bleibt trotzdem Pflicht: Sie ist das, was Proxys und
     der WebView-Cache sehen."""
     path = _FRONTEND / "css" / filename
     if not path.exists() or path.suffix != ".css":
         raise HTTPException(404, _t("static.not_found", request, {"kind": "CSS"}))
-    return FileResponse(path, media_type="text/css", headers={"Cache-Control": "no-store"})
+    return _revalidated_file(request, path, "text/css")
 
 
 @router.get("/img/{filename}")
@@ -195,9 +217,9 @@ async def favicon(request: Request):
 
 
 # Fremdbibliotheken mit Versionsnummer im Inhalt, nicht im Namen: sie
-# aendern sich nur, wenn wir sie bewusst austauschen. `no-store` waere hier
-# teuer — pdf.worker.min.js allein ist 1,06 MB und wuerde bei jedem Oeffnen
-# eines PDFs neu uebertragen, auf dem Handy auch ueber Mobilfunk.
+# aendern sich nur, wenn wir sie bewusst austauschen. Deshalb ein Jahr
+# ohne Nachfrage — pdf.worker.min.js allein ist 1,06 MB, und selbst die
+# Nachfrage kostet ueber Mobilfunk einen Umlauf je Datei.
 _JS_IMMUTABLE = frozenset({"pdf.min.js", "pdf.worker.min.js"})
 _JS_IMMUTABLE_CACHE = {"Cache-Control": "public, max-age=31536000, immutable"}
 
@@ -207,9 +229,10 @@ async def get_js(filename: str, request: Request):
     path = _FRONTEND / "js" / filename
     if not path.exists() or path.suffix != ".js":
         raise HTTPException(404, _t("static.not_found", request, {"kind": "JS"}))
-    headers = (_JS_IMMUTABLE_CACHE if filename in _JS_IMMUTABLE
-               else {"Cache-Control": "no-store"})
-    return FileResponse(path, media_type="application/javascript", headers=headers)
+    if filename in _JS_IMMUTABLE:
+        return FileResponse(path, media_type="application/javascript",
+                            headers=_JS_IMMUTABLE_CACHE)
+    return _revalidated_file(request, path, "application/javascript")
 
 
 # Hausschrift (CI 1.2): selbst gehostete woff2 unter frontend/fonts/.

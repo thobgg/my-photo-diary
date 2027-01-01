@@ -371,8 +371,11 @@ Das ist die häufigste Stolperfalle im Projekt.
 **dieselben Kurznamen** `sm`/`m`/`xl` für **200/400/1200 px** und legt in
 `thumb-cache/fs/` ab.
 
-Beide sind aktiv. Die Pfade sind getrennt, die Namen kollidieren. Wer sie
-zusammenführt, muss beide Cache-Ordner und beide Aufruferketten prüfen.
+Die Pfade sind getrennt, die Namen kollidieren. Seit 01.01.2027 liefert
+keine Route mehr aus Pipeline B aus: `/api/memories-thumb` war der letzte
+Abnehmer und nimmt jetzt Pipeline A (`sm`/`m` → `thumb`, `xl` → `preview`).
+Die Klasse bleibt für das Auflisten von Ordnern; ihr `get_thumbnail` und
+der Ordner `fs/` sind Altbestand.
 
 **Cache-Schlüssel:** `sha1(absoluter Pfad + mtime_ns)`, abgelegt als
 `{size}/{key[:2]}/{key}.webp`. Zwei Konsequenzen:
@@ -432,8 +435,12 @@ i18n.js → version-watch.js → … → theme.js → mpd-dialog.js → blurhash
 erhöht.** Wer eine JS-Datei ändert, muss die Nummer im HTML manuell hochsetzen
 — sonst liefern Browser und WebView die alte Datei aus.
 
-Zwei Netze fangen das ab: `routers/static.py` schickt für `/js/`, `/css/`
-und HTML `Cache-Control: no-store`, und `js/version-watch.js` vergleicht bei
+Zwei Netze fangen das ab: `routers/static.py` schickt HTML mit
+`Cache-Control: no-store` und `/js/`, `/css/` mit `no-cache` samt ETag (der
+Browser fragt vor jeder Verwendung nach und bekommt bei unveränderter Datei
+nur ein 304 ohne Inhalt; bis 01.01.2027 stand auch hier `no-store`, dann
+wurden bei jedem Seitenaufruf alle Dateien neu übertragen), und
+`js/version-watch.js` vergleicht bei
 jedem `visibilitychange` den `build_token` von `/api/version` (das größte
 mtime über Backend **und** Frontend) und lädt bei Abweichung stillschweigend
 neu. Trotzdem: die Nummer hochsetzen — sie ist das, was Proxys und der
@@ -444,7 +451,7 @@ Abschnitt behauptete es trotzdem. Aufgefallen an einer Änderung am
 Zuschnitt-Editor: Das JS kam beim Nutzer an (no-store), das zugehörige CSS
 nicht, weil die Nummer nicht hochgesetzt war — die Änderung war damit
 wirkungslos, und zwar unsichtbar, auch bei hartem Reload. Seither bekommt
-CSS denselben Header.
+CSS denselben Header wie JS.
 
 ### `click` kommt immer nach `pointerup`
 
