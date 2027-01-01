@@ -20,7 +20,6 @@ import html
 import io
 import json
 import logging
-import subprocess
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
@@ -28,7 +27,7 @@ from urllib.parse import quote
 from PIL import Image
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse
 
 from core.http_range import ranged_file_response
 from pydantic import BaseModel, ConfigDict, Field
@@ -40,7 +39,7 @@ from core import mailer
 from core import contacts
 from core import settings as app_settings
 from core.i18n import t as _t, t_lang as _tl, lang_from_request
-from core.thumb_pipeline import get_thumb, get_thumb_path, get_video_thumb_path
+from core.thumb_pipeline import get_thumb, get_thumb_path, ensure_video_thumb, VideoThumbError
 from config import PHOTO_PATH_SHARED
 from routers.deps import (require_session, _VIDEO_EXTS, _PHOTO_EXTS,
                           _SIZE_ALIAS, _DOC_MIME, _PHOTO_MIME, _AUDIO_MIME,
@@ -1018,23 +1017,15 @@ async def share_video_thumb(request: Request, token: str, album_name: str, filen
     base   = _share_base_path(info)
     source = _assert_shared_path(info, base, album_name, filename)
 
-    thumb_path = get_video_thumb_path(source)
+    # ffmpeg can take seconds — keep the event loop free so other
+    # share viewers (and the owner) don't freeze meanwhile.
+    try:
+        thumb_path = await asyncio.to_thread(ensure_video_thumb, source)
+    except VideoThumbError:
+        raise HTTPException(500, _t("share_be.ffmpeg_failed", request))
 
-    if not thumb_path.exists():
-        thumb_path.parent.mkdir(parents=True, exist_ok=True)
-        # ffmpeg can take seconds — keep the event loop free so other
-        # share viewers (and the owner) don't freeze meanwhile.
-        result = await asyncio.to_thread(
-            subprocess.run,
-            ["ffmpeg", "-y", "-ss", "00:00:01", "-i", str(source),
-             "-vframes", "1", "-q:v", "4", str(thumb_path)],
-            capture_output=True, timeout=30,
-        )
-        if result.returncode != 0 or not thumb_path.exists():
-            raise HTTPException(500, _t("share_be.ffmpeg_failed", request))
-
-    return Response(
-        content    = thumb_path.read_bytes(),
+    return FileResponse(
+        thumb_path,
         media_type = "image/jpeg",
         headers    = _CACHE_24H,
     )

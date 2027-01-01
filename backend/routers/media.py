@@ -15,7 +15,8 @@ from PIL.ExifTags import TAGS, GPSTAGS
 from core.http_range import ranged_file_response
 from core.i18n import t as _t
 from core import photo_edit
-from core.thumb_pipeline import etag_for, get_thumb, get_thumb_path, get_video_thumb_path
+from core.thumb_pipeline import (etag_for, get_thumb, get_thumb_path,
+                                 ensure_video_thumb, VideoThumbError)
 from routers.deps import (require_session, get_path, resolve_media_path,
                           _PHOTO_EXTS, _VIDEO_EXTS,
                           _SIZE_ALIAS, _DOC_MIME, _PHOTO_MIME,
@@ -228,24 +229,15 @@ async def get_video_thumb(request: Request, space: str, album_name: str, filenam
         if not video_path.exists():
             raise HTTPException(404, _t("media.video_not_found", request, {"filename": filename}))
 
-        thumb_path = get_video_thumb_path(video_path)
+        # ffmpeg laeuft in einem Thread: auf der Hauptschleife hielt ein
+        # Standbild jeden anderen Abruf so lange an, wie ffmpeg brauchte.
+        try:
+            thumb_path = await asyncio.to_thread(ensure_video_thumb, video_path)
+        except VideoThumbError as e:
+            raise HTTPException(500, _t("media.ffmpeg_error", request, {"msg": str(e)}))
 
-        if not thumb_path.exists():
-            thumb_path.parent.mkdir(parents=True, exist_ok=True)
-            import subprocess
-            result = subprocess.run([
-                "ffmpeg", "-y",
-                "-ss", "00:00:01",
-                "-i", str(video_path),
-                "-vframes", "1",
-                "-q:v", "4",
-                str(thumb_path)
-            ], capture_output=True, timeout=30)
-            if result.returncode != 0 or not thumb_path.exists():
-                raise HTTPException(500, _t("media.ffmpeg_error", request, {"msg": result.stderr.decode()[:200]}))
-
-        return Response(
-            content    = thumb_path.read_bytes(),
+        return FileResponse(
+            thumb_path,
             media_type = "image/jpeg",
             headers    = {"Cache-Control": "public, max-age=86400"},
         )

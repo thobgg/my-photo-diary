@@ -15,6 +15,9 @@ BlurHash  : 4×3 components, from 100px downsample.
 import hashlib
 import io
 import logging
+import os
+import subprocess
+import uuid
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -221,7 +224,51 @@ def _write_cache(cache_file: Path, data: bytes) -> bool:
 
 # ── Video thumb (FFmpeg frame, JPEG) ──────────────────────────────
 
+# Laengere Kante des Standbilds. Ohne Grenze lieferte ffmpeg das Bild in
+# voller Videoaufloesung — bei 4K rund 8 Megapixel fuer eine Kachel.
+# 1920 laesst Full-HD-Videos unveraendert und verkleinert nur, was
+# groesser ist; vergroessert wird nie.
+VIDEO_THUMB_MAX = 1920
+
+
+class VideoThumbError(RuntimeError):
+    """ffmpeg konnte kein Standbild erzeugen; str() ist dessen Fehlertext."""
+
+
 def get_video_thumb_path(source: Path) -> Path:
     """Cache path for FFmpeg frame of a video. Layout matches photo thumbs."""
     key = _cache_key(source)
     return THUMB_CACHE_DIR / "video" / key[:2] / f"{key}.jpg"
+
+
+def ensure_video_thumb(source: Path) -> Path:
+    """Standbild eines Videos aus dem Cache, bei Bedarf per ffmpeg erzeugt.
+
+    Blockiert bis zu 30 s — aus einer Route nur ueber asyncio.to_thread
+    aufrufen, sonst steht waehrenddessen der ganze Server (gemessen am
+    31.12.2026: ein Standbild 2,0 s, acht Bildabrufe hingen ebenso lange).
+
+    Geschrieben wird in eine Nachbardatei und dann umbenannt: ein zweiter
+    Abruf waehrend des Erzeugens sieht so nie ein halbes Bild."""
+    thumb_path = get_video_thumb_path(source)
+    if thumb_path.is_file():
+        return thumb_path
+    thumb_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = thumb_path.with_name(f"{thumb_path.stem}.{uuid.uuid4().hex[:8]}.tmp.jpg")
+    scale = (f"scale='min({VIDEO_THUMB_MAX},iw)':'min({VIDEO_THUMB_MAX},ih)'"
+             ":force_original_aspect_ratio=decrease:force_divisible_by=2")
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-y", "-ss", "00:00:01", "-i", str(source),
+             "-vframes", "1", "-vf", scale, "-q:v", "4", str(tmp)],
+            capture_output=True, timeout=30,
+        )
+        if result.returncode != 0 or not tmp.is_file():
+            raise VideoThumbError(result.stderr.decode(errors="replace")[-200:])
+        os.replace(tmp, thumb_path)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    return thumb_path
