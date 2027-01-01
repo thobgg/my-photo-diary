@@ -663,15 +663,18 @@ async def demo_login(request: Request):
     return resp
 
 
-@app.get("/api/version")
-async def api_version():
-    """
-    Build info for the version badge and the client-side stale-tab watcher.
-    build_date = most recent mtime of backend .py files.
-    build_token = monotonic mtime across backend + frontend assets, so
-    version-watch.js can detect frontend-only deploys (HTML/CSS/JS edits).
-    """
-    from datetime import datetime
+# Die Build-Zeiten aendern sich im Paket nie und in der Werkbank nur, wenn
+# jemand eine Datei speichert. Bis 01.01.2027 lief trotzdem JEDER Abruf von
+# /api/version den ganzen Code-Baum ab, auf der Hauptschleife. Jetzt im
+# Thread und hoechstens alle _BUILD_TTL Sekunden — kurz genug, dass
+# version-watch.js in der Werkbank eine gespeicherte Datei weiter bemerkt.
+_BUILD_TTL = 10.0
+_build_times = (0.0, 0.0, 0.0)     # (ermittelt um, backend_mtime, build_token)
+
+
+def _scan_build_times():
+    """(backend_mtime, build_token): juengste Aenderung der Backend-Quellen
+    bzw. von Backend UND Frontend (.html/.css/.js)."""
     backend_dir  = Path(__file__).parent
     frontend_dir = backend_dir.parent / "frontend"
 
@@ -689,8 +692,24 @@ async def api_version():
                 ))
             except ValueError:
                 pass
+    return backend_mtime, max(backend_mtime, frontend_mtime)
 
-    build_token = max(backend_mtime, frontend_mtime)
+
+@app.get("/api/version")
+async def api_version():
+    """
+    Build info for the version badge and the client-side stale-tab watcher.
+    build_date = most recent mtime of backend .py files.
+    build_token = monotonic mtime across backend + frontend assets, so
+    version-watch.js can detect frontend-only deploys (HTML/CSS/JS edits).
+    """
+    global _build_times
+    from datetime import datetime
+    stamp, backend_mtime, build_token = _build_times
+    if time.monotonic() - stamp >= _BUILD_TTL or not build_token:
+        backend_mtime, build_token = await asyncio.to_thread(_scan_build_times)
+        _build_times = (time.monotonic(), backend_mtime, build_token)
+
     return {
         # version = <Produkt>.<Build>, unveraendert im Format — Clients, die
         # nur dieses Feld kennen, funktionieren weiter. product/build sind

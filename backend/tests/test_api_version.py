@@ -37,3 +37,31 @@ def test_health_reports_the_same_product_version(client, login):
     v = client.get("/api/version").json()
     assert d["version"] == v["version"]
     assert d["product"] == v["product"], "health und api/version duerfen nicht auseinanderlaufen"
+
+
+def test_build_times_are_not_rescanned_on_every_call(client, monkeypatch):
+    """Bis 01.01.2027 lief jeder Abruf den ganzen Code-Baum ab."""
+    import main
+    laeufe = []
+    echt = main._scan_build_times
+    monkeypatch.setattr(main, "_scan_build_times", lambda: laeufe.append(1) or echt())
+    monkeypatch.setattr(main, "_build_times", (0.0, 0.0, 0.0))
+
+    erste = client.get("/api/version").json()
+    for _ in range(5):
+        assert client.get("/api/version").json() == erste
+    assert len(laeufe) == 1
+    assert erste["build_token"] > 0 and erste["build_date"]
+
+
+def test_saved_file_is_noticed_after_the_short_interval(client, monkeypatch):
+    """Die Werkbank speichert Dateien bei laufendem Server; version-watch.js
+    soll das weiter bemerken."""
+    import main
+    monkeypatch.setattr(main, "_build_times", (0.0, 0.0, 0.0))
+    vorher = client.get("/api/version").json()["build_token"]
+
+    monkeypatch.setattr(main, "_scan_build_times", lambda: (vorher + 50.0, vorher + 100.0))
+    assert client.get("/api/version").json()["build_token"] == vorher     # noch gemerkt
+    monkeypatch.setattr(main, "_BUILD_TTL", 0.0)                          # Frist um
+    assert client.get("/api/version").json()["build_token"] == vorher + 100
