@@ -212,3 +212,107 @@ def test_timeline_zeigt_bearbeitetes_foto_sofort(client, login, personal_album):
     assert r.status_code == 200, r.text
     assert vorschau() != gedreht, "der Zeitstrahl zeigt nach dem Zuruecksetzen noch das gedrehte Bild"
 
+
+# ── Standmarke und ETag (01/2027) ──────────────────────────────────────
+
+def _upload(client, album, fn):
+    from PIL import Image
+    import io
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (1, 2, 3)).save(buf, "JPEG")
+    r = client.put(f"/api/album/personal/{quote(album)}/file/{quote(fn)}", content=buf.getvalue())
+    assert r.status_code == 200, r.text
+
+
+def test_standmarke_gilt_fuer_den_ganzen_zeitstrahl(client, login, personal_album):
+    """Jede Seite eines Durchgangs nennt dieselbe Marke — sie steht fuer
+    die ganze Abfrage, nicht fuer die Seite."""
+    login()
+    erste = client.get("/api/timeline?limit=1")
+    assert erste.status_code == 200
+    d = erste.json()
+    assert d["stand"] and d["next_cursor"], "der Test braucht mindestens zwei Eintraege"
+    zweite = client.get(f"/api/timeline?limit=1&cursor={d['next_cursor']}")
+    assert zweite.json()["stand"] == d["stand"]
+    # Der ETag dagegen gehoert zur Seite
+    assert erste.headers["etag"] != zweite.headers["etag"]
+    assert erste.headers["etag"].startswith('W/"' + d["stand"])
+    assert erste.headers["cache-control"] == "private, no-cache"
+
+
+def test_unveraenderter_zeitstrahl_antwortet_mit_304(client, login, personal_album):
+    login()
+    erste = client.get("/api/timeline?limit=500")
+    etag = erste.headers["etag"]
+    wieder = client.get("/api/timeline?limit=500", headers={"If-None-Match": etag})
+    assert wieder.status_code == 304
+    assert wieder.content == b""
+    assert wieder.headers["etag"] == etag
+    # Ohne die Angabe und mit einer fremden Marke kommt die Antwort ganz
+    assert client.get("/api/timeline?limit=500").status_code == 200
+    assert client.get("/api/timeline?limit=500",
+                      headers={"If-None-Match": 'W/"gibtsnicht-00000000"'}).status_code == 200
+
+
+def test_aenderung_auf_spaeterer_seite_aendert_die_marke_der_ersten(client, login, personal_album):
+    """Darauf verlaesst sich die App: Ein 304 auf die erste Seite heisst,
+    dass sich NIRGENDS etwas geaendert hat. Die neue Datei hier ist die
+    aelteste von allen und steht damit auf der letzten Seite."""
+    login()
+    vorher = client.get("/api/timeline?limit=1")
+    etag, stand, oben = vorher.headers["etag"], vorher.json()["stand"], vorher.json()["items"]
+
+    _upload(client, personal_album, "1971-01-01_00-00-00.jpg")
+
+    nachher = client.get("/api/timeline?limit=1", headers={"If-None-Match": etag})
+    assert nachher.status_code == 200, "die erste Seite ist gleich geblieben, der Zeitstrahl nicht"
+    assert nachher.json()["items"] == oben
+    assert nachher.json()["stand"] != stand
+
+
+def test_marke_folgt_album_json_und_bearbeitung(client, login, personal_album):
+    """Nicht nur neue und geloeschte Dateien: auch ein gedrehtes Foto
+    (andere Vorschau-Adresse) aendert die Marke."""
+    login()
+    fn = "2026-12-26_10-00-00.jpg"
+    _upload(client, personal_album, fn)
+    a = client.get("/api/timeline?limit=1").json()["stand"]
+    r = client.post(f"/api/photo/personal/{quote(personal_album)}/{quote(fn)}/edit",
+                    json={"rotation": 90})
+    assert r.status_code == 200, r.text
+    b = client.get("/api/timeline?limit=1").json()["stand"]
+    assert a != b
+    # ... und bleibt danach stehen
+    assert client.get("/api/timeline?limit=1").json()["stand"] == b
+
+
+def test_marke_wird_je_stand_einmal_gerechnet(client, login, personal_album, monkeypatch):
+    """Die App holt 42 Seiten; die Pruefsumme ueber 20.000 Eintraege darf
+    dabei nur einmal entstehen."""
+    from routers import timeline
+    login()
+    client.get("/api/timeline?limit=1")              # Index steht
+    laeufe = []
+    echt = timeline._stand_of
+    monkeypatch.setattr(timeline, "_stand_of", lambda rows: laeufe.append(1) or echt(rows))
+    _upload(client, personal_album, "2026-12-27_10-00-00.jpg")   # neuer Stand
+    cursor = None
+    for _ in range(3):
+        d = client.get("/api/timeline?limit=1" + (f"&cursor={cursor}" if cursor else "")).json()
+        cursor = d["next_cursor"]
+    assert len(laeufe) == 1
+    # Ein anderer Filter ist eine andere Abfrage mit eigener Marke
+    client.get("/api/timeline?limit=1&referenced=false")
+    assert len(laeufe) == 2
+
+
+def test_marke_haengt_an_der_server_version(client, login, personal_album, monkeypatch):
+    from routers import timeline
+    login()
+    a = client.get("/api/timeline?limit=1").json()["stand"]
+    monkeypatch.setattr(timeline, "_server_version", lambda: "9.9.9")
+    timeline_index.invalidate_timeline_index()
+    with timeline._merged_lock:
+        timeline._MERGED.clear()
+    assert client.get("/api/timeline?limit=1").json()["stand"] != a
+

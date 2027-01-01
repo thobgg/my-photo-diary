@@ -673,6 +673,14 @@ ruft `invalidate_timeline_index(album_dir)` MIT dem Ordner auf.** Ohne
 Ordnerangabe fällt eine an Ort und Stelle überschriebene Datei erst beim
 nächsten vollen Abgleich auf, weil sie die Zeit des Ordners nicht ändert.
 Rückweg ohne neues Paket: `MPD_TIMELINE_INDEX=ram` in `mpd.env`.
+
+**Standmarke** (`stand` in der Antwort, dazu `ETag`): eine Prüfsumme über
+den ganzen Zeitstrahl einer Abfrage, nach den Filtern, vor Cursor und
+`limit`. Ein Client, der den Zeitstrahl behalten hat, schickt den ETag der
+ersten Seite als `If-None-Match` und bekommt `304`, solange sich nirgends
+etwas geändert hat. Das ist kein Abgleich-Protokoll: kein Zähler, kein
+Änderungslog, nichts, was der Server sich merkt. Die Marke entsteht aus dem
+Index und der aus den Ordnern.
 Timeline gehört zum Grundpaket, ist **kein** kostenpflichtiges Modul.
 
 **Benachrichtigungen** (`routers/notify.py`, `core/notifydb.py`,

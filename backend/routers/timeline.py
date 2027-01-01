@@ -10,19 +10,21 @@ Grund-Blätteransicht — KEIN Modul-Gating (das kurzlebige Modul
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import threading
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from core import timeline_index
 from core.media_types import is_editable
 from routers.deps import (
     available_spaces, get_path, media_urls, require_session,
 )
+from routers.media import _etag_matches
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -52,32 +54,36 @@ def _decode_cursor(cursor: str) -> tuple:
 # letzten Staende; die Index-Listen selbst sind der Schluessel (Vergleich
 # per Identitaet), ein neuer Bau ergibt eine neue Liste und damit einen
 # neuen Eintrag.
-_MERGED: list = []   # [(per_space, rows)], neueste zuerst
+_MERGED: list = []   # [(per_space, rows, standmarken)], neueste zuerst
 _MERGED_KEEP = 4
+_STAND_KEEP = 32     # Standmarken je Indexstand (eine je Filterkombination)
 _merged_lock = threading.Lock()
 
 
-def _merged_rows(per_space: list) -> list:
-    """Zeilen (key, item, space), absteigend nach Aufnahmezeitpunkt;
-    space/album/file als stabile Tie-Breaker (identisch zum Cursor)."""
+def _merged(per_space: list) -> tuple:
+    """(Zeilen, Standmarken). Zeilen sind (key, item, space), absteigend
+    nach Aufnahmezeitpunkt; space/album/file als stabile Tie-Breaker
+    (identisch zum Cursor). Die Standmarken gehoeren zu genau diesem
+    Indexstand, siehe _stand()."""
     with _merged_lock:
-        for known, rows in _MERGED:
+        for known, rows, stands in _MERGED:
             if len(known) == len(per_space) and all(
                     a[0] == b[0] and a[1] is b[1] for a, b in zip(known, per_space)):
-                return rows
+                return rows, stands
     rows = [(_key(it, sp), it, sp) for sp, items in per_space for it in items]
     rows.sort(key=lambda r: r[0], reverse=True)
+    stands: dict = {}
     with _merged_lock:
-        _MERGED.insert(0, (list(per_space), rows))
+        _MERGED.insert(0, (list(per_space), rows, stands))
         del _MERGED[_MERGED_KEEP:]
-    return rows
+    return rows, stands
 
 
-def _select_page(per_space: list, album, referenced, kinds, date, ckey, limit: int):
-    """Eine Seite des Zeitstrahls: (Eintraege, total, gibt-es-mehr,
-    Schluessel des letzten Eintrags). Laeuft im Thread."""
-    rows = _merged_rows(per_space)
+def _merged_rows(per_space: list) -> list:
+    return _merged(per_space)[0]
 
+
+def _filtered(rows: list, album, referenced, kinds, date) -> list:
     if album is not None:
         rows = [r for r in rows if r[1].get("album") == album]
     if referenced is not None:
@@ -87,6 +93,60 @@ def _select_page(per_space: list, album, referenced, kinds, date, ckey, limit: i
     if date:
         # item["dt"] ist "YYYY-MM-DDTHH:MM:SS" — Präfixvergleich reicht.
         rows = [r for r in rows if (r[1].get("dt") or "").startswith(date)]
+    return rows
+
+
+def _server_version() -> str:
+    try:
+        from main import VERSION
+        return VERSION
+    except Exception:
+        return ""
+
+
+def _stand_of(rows: list) -> str:
+    """Pruefsumme ueber alles, was die Antwort je Eintrag bestimmt. Die
+    Server-Version geht mit ein: Nach einem Update gilt jeder gemerkte
+    Stand als veraltet, falls sich am Aufbau der Antwort (Bildadressen)
+    etwas geaendert hat."""
+    h = hashlib.sha1(_server_version().encode("utf-8"))
+    for key, it, _sp in rows:
+        h.update(repr((key, it.get("v"), it.get("date_source"), it.get("type"),
+                       it.get("referenced"), it.get("locked"), it.get("folder"),
+                       it.get("resolution"), it.get("blurhash"))
+                      ).encode("utf-8", "backslashreplace"))
+    return h.hexdigest()[:20]
+
+
+def _stand(per_space: list, album, referenced, kinds, date) -> str:
+    """Standmarke (additiv 01/2027): eine Marke ueber den GANZEN Zeitstrahl
+    dieser Abfrage — nach den Filtern, vor Cursor und limit. Gleiche Marke
+    heisst: keine Seite dieser Abfrage hat sich geaendert. Ein Client, der
+    den Zeitstrahl behalten hat, fragt damit mit EINEM Abruf, ob er noch
+    stimmt (If-None-Match auf der ersten Seite → 304).
+
+    Kein Zaehler, kein Protokoll: Die Marke entsteht aus dem Index, und
+    der entsteht aus Ordnern und album.json. Gerechnet wird sie einmal je
+    Indexstand und Filter; die 42 Seiten eines Durchgangs teilen sie sich.
+    Laeuft im Thread."""
+    rows, stands = _merged(per_space)
+    fkey = (album, referenced, None if kinds is None else tuple(sorted(kinds)), date)
+    with _merged_lock:
+        known = stands.get(fkey)
+    if known is not None:
+        return known
+    stand = _stand_of(_filtered(rows, album, referenced, kinds, date))
+    with _merged_lock:
+        if len(stands) >= _STAND_KEEP:
+            stands.clear()
+        stands[fkey] = stand
+    return stand
+
+
+def _select_page(per_space: list, album, referenced, kinds, date, ckey, limit: int):
+    """Eine Seite des Zeitstrahls: (Eintraege, total, gibt-es-mehr,
+    Schluessel des letzten Eintrags). Laeuft im Thread."""
+    rows = _filtered(_merged_rows(per_space), album, referenced, kinds, date)
 
     total = len(rows)   # nach den Filtern, vor dem Cursor — fuer Zaehler
     if ckey is not None:
@@ -128,6 +188,7 @@ def _select_page(per_space: list, album, referenced, kinds, date, ckey, limit: i
 @router.get("/api/timeline")
 async def get_timeline(
     request: Request,
+    response: Response,
     cursor : Optional[str] = None,
     limit  : int = Query(200, ge=1, le=500),
     date   : Optional[str] = Query(None, description="nur dieser Aufnahmetag, YYYY-MM-DD"),
@@ -168,6 +229,21 @@ async def get_timeline(
         kinds = None
     ckey = _decode_cursor(cursor) if cursor else None
 
+    # Standmarke und ETag (additiv 01/2027). Der ETag haengt an der Marke
+    # ueber den ganzen Zeitstrahl, nicht nur an dieser Seite: Er aendert
+    # sich also auch, wenn eine ANDERE Seite sich aendert. Das ist
+    # zulaessig (ein Validator darf zu oft wechseln, nie zu selten) und
+    # gewollt — ein 304 auf die erste Seite sagt dem Client, dass der
+    # ganze Zeitstrahl noch stimmt. Schwach (W/), weil dieselbe Antwort
+    # mit und ohne gzip ausgeliefert wird.
+    stand = await asyncio.to_thread(_stand, per_space, album, referenced, kinds, date)
+    seite = hashlib.sha1(f"{cursor or ''}|{limit}".encode("utf-8")).hexdigest()[:8]
+    etag = f'"{stand}-{seite}"'
+    cache_headers = {"ETag": "W/" + etag, "Cache-Control": "private, no-cache"}
+    if _etag_matches(request, etag):
+        return Response(status_code=304, headers=cache_headers)
+    response.headers.update(cache_headers)
+
     # Filtern und Ausschneiden im Thread: bei 20.000 Eintraegen sind das
     # je Seite einige zehntausend Vergleiche, in denen die Hauptschleife
     # sonst keinen Bildabruf beantwortet — und die App holt 42 Seiten.
@@ -179,4 +255,5 @@ async def get_timeline(
         "count"      : len(out),
         "total"      : total,
         "next_cursor": _encode_cursor(last_key) if more else None,
+        "stand"      : stand,
     }
