@@ -110,6 +110,10 @@ async def edit_photo(request: Request, space: str, album_name: str, filename: st
         logger.exception("Edit failed for %s/%s/%s", space, album_name, filename)
         raise HTTPException(500, _t("photo_edit.edit_error", request, {"msg": str(e)}))
 
+    # Die Datei ist an Ort und Stelle ersetzt: Die Zeit des Ordners sagt
+    # das nicht, der Zeitstrahl muss den Ordner genannt bekommen — sonst
+    # zeigt er bis zum naechsten vollen Abgleich die Vorschau von vorher.
+    invalidate_timeline_index(Path(base) / album_name)
     logger.info(
         "Photo edit saved: user=%s %s/%s/%s backup=%s",
         session.user, space, album_name, filename, result["backup"],
@@ -140,6 +144,7 @@ async def reset_photo(request: Request, space: str, album_name: str, filename: s
         logger.exception("Reset failed for %s/%s/%s", space, album_name, filename)
         raise HTTPException(500, _t("photo_edit.reset_error", request, {"msg": str(e)}))
 
+    invalidate_timeline_index(Path(base) / album_name)
     logger.info(
         "Photo reset: user=%s %s/%s/%s restored_from=%s",
         session.user, space, album_name, filename, result["restored_from"],

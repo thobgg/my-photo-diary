@@ -182,3 +182,33 @@ def test_timeline_zeigt_upload_und_loeschen_sofort(client, login, personal_album
     if r.status_code == 200:
         assert not any(i["file"] == fn for i in _items(client)["items"]
                        if i["album"] == personal_album)
+
+
+def test_timeline_zeigt_bearbeitetes_foto_sofort(client, login, personal_album):
+    """Drehen und Zuruecksetzen ersetzen die Datei an Ort und Stelle. Bis
+    01.01.2027 verwarfen die beiden Editor-Routen den Zeitstrahl-Index
+    nicht: Er zeigte bis zu fuenf Minuten die Vorschau von vorher."""
+    from PIL import Image
+    import io
+    login()
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 8), (200, 10, 30)).save(buf, "JPEG")
+    fn = "2026-12-25_09-00-00.jpg"
+    album = quote(personal_album)
+    assert client.put(f"/api/album/personal/{album}/file/{quote(fn)}",
+                      content=buf.getvalue()).status_code == 200
+
+    def vorschau():
+        return next(i for i in _items(client)["items"]
+                    if i["album"] == personal_album and i["file"] == fn)["thumbnails"]
+
+    vorher = vorschau()
+    r = client.post(f"/api/photo/personal/{album}/{quote(fn)}/edit", json={"rotation": 90})
+    assert r.status_code == 200, r.text
+    gedreht = vorschau()
+    assert gedreht != vorher, "der Zeitstrahl zeigt nach dem Drehen noch die alte Vorschau"
+
+    r = client.request("DELETE", f"/api/photo/personal/{album}/{quote(fn)}/edit")
+    assert r.status_code == 200, r.text
+    assert vorschau() != gedreht, "der Zeitstrahl zeigt nach dem Zuruecksetzen noch das gedrehte Bild"
+
