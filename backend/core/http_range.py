@@ -2,10 +2,15 @@
 core/http_range.py
 HTTP-Range-Unterstützung für Datei-Endpunkte (additiv, September 2026).
 
-Starlette 0.35 (Begleiter von FastAPI 0.109) beantwortet Range-Header in
-FileResponse noch nicht — verifiziert am 01.09.2026: GET mit
-`Range: bytes=0-99` lieferte 200 mit vollem Body. Native Player
-(ExoPlayer/MediaPlayer) brauchen für Seeking aber 206 + Content-Range.
+Entstanden, als Starlette 0.35 Range-Header in FileResponse noch nicht
+beantwortete (verifiziert am 01.09.2026). Native Player
+(ExoPlayer/MediaPlayer) brauchen für Seeking 206 + Content-Range.
+
+Neuere Starlette-Fassungen (geprüft mit 1.11) beantworten Range selbst,
+aber anders als hier festgelegt: kaputte Angaben mit 400 statt sie zu
+ignorieren, Mehrfachbereiche mit multipart/byteranges. Die Regeln unten
+gelten weiter; wo dieses Modul die Range-Angabe ignoriert, reicht es sie
+deshalb auch nicht an FileResponse durch (`_FullFileResponse`).
 
 `ranged_file_response()` ersetzt FileResponse als Drop-in:
 
@@ -36,6 +41,17 @@ _CHUNK_SIZE = 1024 * 1024  # 1 MB pro Lese-Happen
 _RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 
+class _FullFileResponse(FileResponse):
+    """FileResponse, die die ganze Datei liefert, was auch immer im
+    Range-Header steht (siehe Modulkopf)."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            scope = dict(scope)
+            scope["headers"] = [(k, v) for k, v in scope["headers"] if k.lower() != b"range"]
+        await super().__call__(scope, receive, send)
+
+
 def _iter_file_range(path: Path, start: int, length: int):
     """Synchroner Generator — Starlette iteriert ihn im Threadpool."""
     with open(path, "rb") as f:
@@ -61,7 +77,7 @@ def ranged_file_response(
     file_size    = path.stat().st_size
 
     def _full_response() -> FileResponse:
-        return FileResponse(
+        return _FullFileResponse(
             path       = str(path),
             media_type = media_type,
             headers    = headers,

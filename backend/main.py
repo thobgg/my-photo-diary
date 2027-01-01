@@ -376,6 +376,32 @@ async def add_security_headers(request: Request, call_next):
 
 
 # ---------------------------------------------------------------------------
+# Textkompression
+# ---------------------------------------------------------------------------
+# JSON, HTML, CSS und JS gehen gzip-komprimiert raus, wenn der Client es
+# annimmt (Browser und die App tun das von selbst). Der ganze Zeitstrahl
+# sind rund 19 MB JSON, komprimiert gut 2 MB; die Album-Seite 834 KB,
+# komprimiert 210 KB. Stufe 6 statt der Vorgabe 9: fuer Antworten, die bei
+# jedem Abruf neu gepackt werden, empfiehlt web.dev die Mitte.
+#
+# Starlette nimmt Rasterbilder, Video, Ton und Schriften von selbst aus.
+# Dazu hier alles, was schon gepackt ist oder als Download Groesse und
+# Teilabruf braucht: Originale in HEIC/TIFF/BMP, PDF, Pakete, Datenbanken.
+from starlette.middleware.gzip import GZipMiddleware, DEFAULT_EXCLUDED_CONTENT_TYPES
+
+app.add_middleware(
+    GZipMiddleware,
+    minimum_size=1024,
+    compresslevel=6,
+    exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + (
+        "image/heic", "image/heif", "image/tiff", "image/bmp",
+        "application/pdf", "application/octet-stream",
+        "application/vnd.sqlite3",
+    ),
+)
+
+
+# ---------------------------------------------------------------------------
 # Login rate limit — seit 03.09.2026 über core/ratelimit (gleiche Kennlinie:
 # 5 Fehlversuche in 5 min → 60 s Sperre je IP). Der Schlüssel "login:<ip>"
 # hält die Zählung getrennt von Share-/Publish-Fehlversuchen.
