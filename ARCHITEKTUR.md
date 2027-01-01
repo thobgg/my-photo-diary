@@ -32,6 +32,11 @@ Build-Schritt, kein Framework im Frontend. Die drei tragenden Entscheidungen:
    kopiert, hat das Album kopiert.
 2. **SQLite nur für Flüchtiges.** Sessions, Shares und das Adressbuch — also
    Dinge, die man verlieren darf. Fotos und Alben nie.
+   Dazu zählt seit 01/2027 das Gedächtnis des Zeitstrahls
+   (`mpd_timeline_index.sqlite`): Es enthält nichts, was nicht aus Ordnern
+   und `album.json` neu entsteht, und wird bei jedem Abgleich an ihnen
+   gemessen. Ein Zwischenspeicher wie Suchindex und Vorschaubilder, keine
+   zweite Wahrheit.
 3. **Vanilla-Frontend.** Plain `<script>`-Tags, globale Variablen, kein Bundler.
    Eine Änderung an einer `.js`-Datei ist nach einem Browser-Reload live.
 
@@ -127,6 +132,7 @@ eingehängte Datenordner (`./data`).
 ├── trails/<user>.sqlite ← Standorthistorie, eine Datei je Nutzer (Trails)
 ├── import/             ← Einlieferungsordner, Google-Zeitachse (Trails)
 ├── mpd-settings.json   ← Instance-Feature-Flags (Sharing an/aus, Demo an/aus)
+├── state/mpd_timeline_index.sqlite ← Gedächtnis des Zeitstrahls: abgeleitet, wegwerfbar (Abschnitt 5)
 └── thumb-cache/
     ├── thumb/ab/ab3f….webp      ← Pipeline A (Abschnitt 6)
     ├── cover/…
