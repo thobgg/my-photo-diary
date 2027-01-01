@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
 
 import config
 from config import (
@@ -272,12 +272,36 @@ _MUST_CHANGE_ALLOWED = frozenset({
 })
 
 
-class AuthMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+class AuthMiddleware:
+    """Sitzungspruefung vor jedem Abruf.
+
+    Reine ASGI-Stufe (seit 01.01.2027; vorher BaseHTTPMiddleware). Die
+    Pruefung selbst steht unveraendert in `_check`; geaendert ist nur die
+    Huelle. BaseHTTPMiddleware legt je Abruf eine Aufgabengruppe und
+    Zwischenpuffer an — bei hunderten Vorschaubildern je Albumseite war
+    das ein spuerbarer Teil der Rechenzeit. Starlette selbst empfiehlt
+    fuer solche Stufen die reine ASGI-Form."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        denied = self._check(Request(scope))
+        if denied is not None:
+            await denied(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _check(request: Request):
+        """Antwort, wenn der Abruf abgewiesen wird; None, wenn er durch darf."""
         path = request.url.path
 
         if path in _PUBLIC_PATHS or (path == "/demo-login" and _demo_available()):
-            return await call_next(request)
+            return None
         for prefix in _PUBLIC_PREFIXES:
             if path.startswith(prefix):
                 # /share/*: rate-limit lock before every token lookup
@@ -290,7 +314,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                             {"detail": _t("auth_be.rate_limit_share", request, {"seconds": int(remaining) + 1})},
                             status_code=429,
                         )
-                return await call_next(request)
+                return None
 
         # (Der MEMORIES_TOKEN-Bypass für die alte Memories-Extra-APK wurde
         # am 03.09.2026 mit dem ntfy-Ausbau entfernt — /api/memories und
@@ -330,7 +354,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     )
                 return RedirectResponse("/change-password", status_code=302)
 
-        return await call_next(request)
+        return None
 
 # ---------------------------------------------------------------------------
 # App
@@ -357,22 +381,41 @@ _SECURITY_HEADERS = {
     "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
 }
 
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    # Aeusserste Schicht — misst deshalb auch gleich die Dauer des Abrufs
-    # (core/reqtiming.py: langsame einzeln, Bildabrufe gesammelt).
-    t0 = time.perf_counter()
-    response = await call_next(request)
-    reqtiming.record(request.url.path, (time.perf_counter() - t0) * 1000,
-                     response.status_code)
-    for k, v in _SECURITY_HEADERS.items():
-        response.headers.setdefault(k, v)
-    # Share pages stricter: no referrer to outside (overrides the
-    # global same-origin default — header beats meta tag and applies
-    # to 404/error responses too).
-    if request.url.path.startswith("/share/"):
-        response.headers["Referrer-Policy"] = "no-referrer"
-    return response
+class SecurityHeadersMiddleware:
+    """Sicherheits-Kopfzeilen auf jede Antwort, dazu die Zeitmessung.
+
+    Liegt ausserhalb der Sitzungspruefung und misst deshalb vom Eingang
+    des Abrufs bis zum Beginn der Antwort (core/reqtiming.py: langsame
+    einzeln, Bildabrufe gesammelt). Reine ASGI-Stufe, siehe AuthMiddleware."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = Request(scope).url.path
+        t0 = time.perf_counter()
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                reqtiming.record(path, (time.perf_counter() - t0) * 1000,
+                                 message["status"])
+                headers = MutableHeaders(scope=message)
+                for k, v in _SECURITY_HEADERS.items():
+                    headers.setdefault(k, v)
+                # Share pages stricter: no referrer to outside (overrides the
+                # global same-origin default — header beats meta tag and applies
+                # to 404/error responses too).
+                if path.startswith("/share/"):
+                    headers["Referrer-Policy"] = "no-referrer"
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 
 # ---------------------------------------------------------------------------

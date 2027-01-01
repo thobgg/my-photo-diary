@@ -47,7 +47,7 @@ Beispiel: Jemand öffnet ein Album im Browser.
 ```
 Browser: GET /album.html?name=2019-Toskana&space=shared
    │
-   ├─► AuthMiddleware              main.py, ~Zeile 140
+   ├─► AuthMiddleware              main.py (`class AuthMiddleware`)
    │     Cookie `mpd_session` da?  → nein: Redirect /login
    │     Demo-User + Schreibzugriff? → 403
    │
@@ -237,7 +237,7 @@ also lange im alten Format liegen und trotzdem korrekt angezeigt werden.
 ## 5. Backend: Schichten
 
 ```
-main.py            App, 2 Middlewares, Login/Logout, Lifespan
+main.py            App, 3 Middlewares (gzip, Kopfzeilen+Zeitmessung, Auth; reine ASGI-Stufen), Login/Logout, Lifespan
   │
   ├─ routers/      19 Router + deps.py. HTTP rein, JSON raus. Kennen `Request`.
   │    deps.py     ⭐ Der Türsteher: require_session, get_path,
