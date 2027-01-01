@@ -162,6 +162,23 @@ async def lifespan(app: FastAPI):
         for user, path in discover_personal_spaces():
             tasks.append(warm_library(path, f"personal:{user}"))
         await asyncio.gather(*tasks, return_exceptions=True)
+        # Zeitstrahl: gemerkten Stand laden und abgleichen, bevor jemand
+        # ihn oeffnet. Nach dem Vorwaermer, weil der die EXIF-Caches fuellt,
+        # und mit GENAU den Pfaden, die die Routen benutzen (deps.get_path):
+        # der Pfad ist der Schluessel des Index.
+        # MPD_WARMER=0 heisst „beim Start nichts durchlesen" — das gilt
+        # dann auch hier.
+        import config as _config
+        if not _config.WARMER_ENABLED:
+            return
+        from core import timeline_index
+        bases = [PHOTO_PATH_SHARED]
+        for name in userdb.list_users():
+            rec = userdb.lookup(name)
+            if rec is not None and not rec.is_demo:
+                bases.append(rec.personal_path)
+        for base in dict.fromkeys(bases):
+            await asyncio.to_thread(timeline_index.prewarm, base)
 
     warmer_task = asyncio.create_task(_run_all_warmers())
 

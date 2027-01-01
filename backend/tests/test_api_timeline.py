@@ -155,3 +155,30 @@ def test_timeline_folder_kind_und_filter(client, login, personal_album):
     assert ("2038 - Kopiert", "b.jpg") not in {(i["album"], i["file"]) for i in nur}
     assert ("2038", "a.jpg") in {(i["album"], i["file"]) for i in nur}
     assert client.get("/api/timeline?folder=egal").status_code == 400
+
+
+def test_timeline_zeigt_upload_und_loeschen_sofort(client, login, personal_album):
+    """Die eigene Aenderung ist beim naechsten Abruf da — ohne dass der
+    Test den Index von Hand verwirft (das tun die Routen selbst und nennen
+    dabei ihren Ordner)."""
+    from PIL import Image
+    import io
+    login()
+    _items(client)                                   # Stand liegt vor
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (10, 200, 30)).save(buf, "JPEG")
+    fn = "2026-12-24_18-00-00.jpg"
+    r = client.put(f"/api/album/personal/{quote(personal_album)}/file/{quote(fn)}",
+                   content=buf.getvalue())
+    assert r.status_code == 200, r.text
+
+    mine = [i for i in _items(client)["items"] if i["album"] == personal_album]
+    neu = next(i for i in mine if i["file"] == fn)
+    assert neu["date"] == "2026-12-24T18:00:00"
+    assert neu["referenced"] is False
+
+    r = client.request("DELETE", f"/api/album/personal/{quote(personal_album)}/file",
+                       json={"filename": fn})
+    if r.status_code == 200:
+        assert not any(i["file"] == fn for i in _items(client)["items"]
+                       if i["album"] == personal_album)

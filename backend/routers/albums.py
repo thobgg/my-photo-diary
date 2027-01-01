@@ -750,7 +750,7 @@ async def create_album(request: Request, body: CreateAlbumRequest):
         _write_atomic(album_json_path, album)
         events.emit("album_changed")
         invalidate_albums_cache()
-        invalidate_timeline_index()
+        invalidate_timeline_index(album_dir)
         logger.info(f"Album created: {space}/{folder_name} ({len(elements)} elements)")
 
         return {
@@ -811,7 +811,7 @@ async def create_empty_album(request: Request, body: CreateEmptyAlbumRequest):
         _write_atomic(album_dir / "album.json", album)
         invalidate_albums_cache()
         events.emit("album_changed")
-        invalidate_timeline_index()
+        invalidate_timeline_index(album_dir)
         logger.info(f"Empty album created: {space}/{folder_name}")
 
         return {"success": True, "folder_name": folder_name, "space": space}
@@ -1012,7 +1012,7 @@ async def delete_album(request: Request, space: str, album_name: str):
 
         events.emit("album_changed")
         invalidate_albums_cache()
-        invalidate_timeline_index()
+        invalidate_timeline_index(album_dir)
         logger.info(f"Album deleted: {space}/{album_name} (backup: {backup_path.name})")
 
         return {
@@ -1054,7 +1054,7 @@ async def undo_delete(request: Request, space: str, album_name: str, backup_file
         shutil.copy2(backup_path, album_json)
         events.emit("album_changed")
         invalidate_albums_cache()
-        invalidate_timeline_index()
+        invalidate_timeline_index(album_path)
         logger.info(f"Album restored (undo-delete): {space}/{album_name} from {backup_filename}")
 
         return {
@@ -1121,7 +1121,7 @@ async def restore_backup(request: Request, space: str, album_name: str, backup_f
         current_backup = create_backup(album_json)
         shutil.copy2(backup_path, album_json)
         events.emit("album_changed")
-        invalidate_timeline_index()
+        invalidate_timeline_index(album_path)
         invalidate_albums_cache()
         logger.info(f"Backup restored: {backup_filename}")
 

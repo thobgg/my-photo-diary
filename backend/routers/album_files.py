@@ -446,7 +446,7 @@ async def delete_photo_file(request: Request, space: str, album_name: str, body:
             f"(recycle: {recycled}, .bak siblings: {removed_baks}, json-purge: {removed_from_json})"
         )
         # Timeline-Index listet auch unreferenzierte Dateien → verwerfen
-        invalidate_timeline_index()
+        invalidate_timeline_index(album_dir)
 
         return {
             "deleted"         : True,
@@ -687,7 +687,7 @@ async def upload_file(
     # (Google-Muster: alles entsteht beim Ingest, nichts beim Anschauen)
     if suffix in _PHOTO_EXTS:
         _warm_in_background(dest)
-    invalidate_timeline_index()
+    invalidate_timeline_index(album_dir)
     from core.thumb_pipeline import etag_for
     thumbnails, original = media_urls(space, album_name, filename,
                                       version=etag_for(dest)[:16])
@@ -856,7 +856,7 @@ async def year_album(request: Request, space: str, body: YearAlbumRequest):
         _write_atomic(album_json_path, album_data)
         invalidate_albums_cache()
         events.emit("album_changed")
-        invalidate_timeline_index()
+        invalidate_timeline_index(src_dir, dst_dir)
     logger.info("Jahresalbum %s/%s: %d verschoben, %d Dubletten entfernt, %d umbenannt, %d uebersprungen%s",
                 space, name, len(moved), len(duplicates), len(renamed), len(skipped),
                 " (neu angelegt)" if created else "")
@@ -946,7 +946,7 @@ async def import_file(request: Request, space: str, album_name: str, body: Impor
                         if e.get("file") == filename and not e.get("source_album")), None)
         elem = already if already is not None else _append_media_element(
             album_json_path, filename, suffix, context=f"Import {album_name}", request=request)
-        invalidate_timeline_index()
+        invalidate_timeline_index(src_dir, dst_dir)
         from core.thumb_pipeline import etag_for
         thumbnails, original = media_urls(space, album_name, filename,
                                           version=etag_for(dst)[:16])
@@ -974,7 +974,7 @@ async def import_file(request: Request, space: str, album_name: str, body: Impor
         else:
             elem = _append_media_element(album_json_path, filename, suffix,
                                          context=f"Import {album_name}", request=request)
-        invalidate_timeline_index()
+        invalidate_timeline_index(src_dir, dst_dir)
         from core.thumb_pipeline import etag_for
         thumbnails, original = media_urls(space, album_name, filename,
                                           version=etag_for(dst_dir / filename)[:16])
@@ -1011,7 +1011,7 @@ async def import_file(request: Request, space: str, album_name: str, body: Impor
         logger.warning("Digest-Journal fehlgeschlagen: %s", e)
     if suffix in _PHOTO_EXTS:
         _warm_in_background(dst)
-    invalidate_timeline_index()
+    invalidate_timeline_index(src_dir, dst_dir)
     from core.thumb_pipeline import etag_for
     thumbnails, original = media_urls(space, album_name, filename,
                                       version=etag_for(dst)[:16])

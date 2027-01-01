@@ -1,6 +1,7 @@
 *.log
 *.log.*
 backend/mpd_search_index.json
+backend/mpd_timeline_index.sqlite*
 *.pid
 __pycache__/
 *.pyc

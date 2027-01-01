@@ -61,6 +61,14 @@ WARMER_ENABLED = _cfg.get("MPD_WARMER", "1") != "0"
 STATE_DIR = Path(_cfg.get("MPD_STATE_DIR", str(Path(__file__).parent)))
 STATE_DIR.mkdir(parents=True, exist_ok=True)
 
+# Zeitstrahl-Index (core/timeline_index.py): das Gedaechtnis, damit nach
+# Neustart und Schreibvorgaengen nicht der ganze Dateibaum neu gelesen
+# wird. ABGELEITETE Daten — Datei loeschen heisst nur: einmal neu lesen.
+# MPD_TIMELINE_INDEX=ram schaltet das Merken ab (Verhalten bis 3.0.540).
+TIMELINE_INDEX_PATH = Path(_cfg.get(
+    "MPD_TIMELINE_INDEX_DB", str(STATE_DIR / "mpd_timeline_index.sqlite")))
+TIMELINE_INDEX_MODE = _cfg.get("MPD_TIMELINE_INDEX", "sqlite").strip().lower()
+
 # MPD-owned data (thumb cache etc.), outside the photo trees
 THUMB_CACHE_DIR = Path(_cfg.get("MPD_THUMB_CACHE_DIR", "/data/thumb-cache"))
 

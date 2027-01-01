@@ -61,25 +61,27 @@ def test_timeline_carries_v_and_blurhash(client, login, personal_album):
 
 
 def test_timeline_index_stale_serve_on_ttl(client, login, personal_album):
-    """TTL-Ablauf: alter Stand wird sofort geliefert, Neubau läuft im
-    Hintergrund. (Schreib-Invalidierung löscht dagegen hart — eigene
-    Änderungen sind sofort sichtbar, siehe test_api_timeline.)"""
+    """TTL-Ablauf: alter Stand wird sofort geliefert, der volle Abgleich
+    läuft im Hintergrund. (Nach einem Schreibvorgang wird dagegen VOR der
+    Antwort abgeglichen — eigene Änderungen sind sofort sichtbar, siehe
+    test_api_timeline.)"""
     login()
     base = config.PHOTO_PATH_SHARED.parent / f"personal-{ADMIN[0]}"
     items_before = timeline_index.get_index(base)
     assert items_before
 
     # TTL künstlich ablaufen lassen
+    b = timeline_index._bestand(base)
     with timeline_index._lock:
-        timeline_index._index[str(base)] = (0.0, items_before)
+        b.checked_at = 0.0
     served = timeline_index.get_index(base)
     assert served is items_before  # identisches Objekt = Stale-Serve
 
-    # Hintergrund-Neubau landet irgendwann als frischer Stand
+    # Der volle Abgleich im Hintergrund landet irgendwann als frischer Stand
     import time
     for _ in range(50):
         with timeline_index._lock:
-            ts, _items = timeline_index._index[str(base)]
+            ts = b.checked_at
         if ts > 0:
             break
         time.sleep(0.1)

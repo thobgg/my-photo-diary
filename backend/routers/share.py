@@ -1221,7 +1221,7 @@ async def contrib_upload(
             pass
         raise
 
-    invalidate_timeline_index()
+    invalidate_timeline_index(folder)
     if suffix in {".jpg", ".jpeg", ".png", ".heic", ".webp"}:
         from routers.album_files import _warm_in_background
         _warm_in_background(dest)

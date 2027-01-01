@@ -24,6 +24,7 @@ config.USERS_JSON_PATH   = _TMP / "users.json"
 config.SESSION_DB_PATH   = _TMP / "mpd.sqlite"
 config.NOTIFY_DB_PATH    = _TMP / "mpd-notify.sqlite"
 config.TRAILS_DIR        = _TMP / "trails"
+config.TIMELINE_INDEX_PATH = _TMP / "mpd_timeline_index.sqlite"
 config.GEOCODE_URL       = ""   # Startlauf der Ortsnamen darf nie ins Netz (test_trails_places setzt es selbst)
 config.IMPORT_DIR        = _TMP / "import"
 # Der Demo-Zugang haengt an der ECHTEN mpd.env des Deploys (config liest sie

@@ -252,7 +252,7 @@ main.py            App, 3 Middlewares (gzip, Kopfzeilen+Zeitmessung, Auth; reine
   │    shares.py / contacts.py / mailer.py       Sharing + Beisteuern
   │    i18n.py                                   Backend-Übersetzungen
   │    http_range.py                             Range/206 (Starlette kann's nicht)
-  │    timeline_index.py                         Timeline je Space, TTL 5 min
+  │    timeline_index.py                         Timeline je Space, Abgleich + SQLite-Gedächtnis
   │    notifydb.py / notify_jobs.py              Benachrichtigungen
   │    scheduler.py                              die eine APScheduler-Instanz, Nachtjobs
   │    retention.py / keep.py                    Aufräumen, Rettungskopie
@@ -318,7 +318,7 @@ heißt: Modul-globale Caches funktionieren, brauchen aber Disziplin.
 |---|---|---|---|
 | Albumliste | `_ALBUMS_CACHE` in `albums.py` | 30 s TTL, Key `(user, role)` | `invalidate_albums_cache()` |
 | Suchindex | Datei `mpd_search_index.json` | bis zur nächsten Änderung | Ereignis `album_changed` |
-| Timeline-Index | `_CACHE` in `core/timeline_index.py` | 5 min TTL, je Space | an allen Schreibstellen + TTL |
+| Timeline-Index | `core/timeline_index.py`: Arbeitsspeicher, dahinter Datei `mpd_timeline_index.sqlite` im Zustandsordner | bis sich eine Datei oder `album.json` ändert; Datei überlebt Neustarts | Abgleich statt Neubau: leicht nach jedem Schreibvorgang (`invalidate_timeline_index(album_dir)`), voll alle 5 min im Hintergrund, nur bei Abrufen |
 | Login-Fehlversuche | `_LOGIN_FAILS` in `main.py` | 5 min gleitend | automatisch |
 | Thumbnails | Platte | bis sich die mtime ändert | implizit über den Schlüssel |
 | Fotostatistik | `.mpd_cache/mpd_stats_global.json` | bis sich der Fotobestand ändert | `album_inventory()` |
@@ -652,9 +652,23 @@ Fachlogik in `core/`, HTTP in `routers/`, keine Datenbank für Inhalte.
 
 **Timeline** (`routers/timeline.py`, `core/timeline_index.py`). Alle Fotos
 eines Space chronologisch, quer über die Alben — auch **unkuratierte** Dateien,
-die in keinem `album.json` stehen (Flag `referenced: false`). Der Index liegt
-im RAM je Space mit 5 min TTL und wird an allen Schreibstellen entwertet; das
-TTL fängt Dateien ab, die per SMB an der API vorbei dazukommen. Cursor-Paging.
+die in keinem `album.json` stehen (Flag `referenced: false`). Cursor-Paging.
+
+Der Index wird seit 01/2027 **abgeglichen, nicht neu gebaut**: Je Datei sind
+Änderungszeit und Größe gemerkt, neu gelesen wird nur, was sich geändert hat.
+Ausgeliefert wird aus dem RAM; dahinter steht `mpd_timeline_index.sqlite` im
+Zustandsordner, damit der Zeitstrahl nach einem Neustart sofort da ist. Die
+Datei ist **abgeleitet** (löschen heißt: einmal neu lesen) und gehört in kein
+Backup. Drei Stufen, im Modulkopf beschrieben: leicht nach jedem Schreibvorgang
+(Ordnerzeiten und `album.json`), Ordner ganz, wenn die Schreibstelle ihn nennt,
+voll im Hintergrund alle 5 min, solange jemand den Zeitstrahl abruft. Letzteres
+fängt Dateien ab, die per SMB an der API vorbei dazukommen.
+
+**Wer eine Schreibstelle baut, die Mediendateien anlegt, ersetzt oder löscht,
+ruft `invalidate_timeline_index(album_dir)` MIT dem Ordner auf.** Ohne
+Ordnerangabe fällt eine an Ort und Stelle überschriebene Datei erst beim
+nächsten vollen Abgleich auf, weil sie die Zeit des Ordners nicht ändert.
+Rückweg ohne neues Paket: `MPD_TIMELINE_INDEX=ram` in `mpd.env`.
 Timeline gehört zum Grundpaket, ist **kein** kostenpflichtiges Modul.
 
 **Benachrichtigungen** (`routers/notify.py`, `core/notifydb.py`,

@@ -204,7 +204,7 @@ async def rename_photo(request: Request, space: str, album_name: str, filename: 
 
     if result.get("renamed"):
         events.emit("album_changed", space=space, album=album_name)
-        invalidate_timeline_index()
+        invalidate_timeline_index(Path(base) / album_name)
         logger.info(
             "Photo renamed: user=%s %s/%s/%s → %s (collision=%s, album_json=%s)",
             session.user, space, album_name, filename,
@@ -265,7 +265,7 @@ async def save_exif(request: Request, space: str, album_name: str, filename: str
 
     if result.get("renamed"):
         events.emit("album_changed", space=space, album=album_name)
-        invalidate_timeline_index()
+        invalidate_timeline_index(Path(base) / album_name)
     if body.gps:
         events.emit("photo_meta_changed", base=base, space=space, album=album_name)
 
