@@ -79,7 +79,14 @@ def test_memories_personal_scope(client, login, personal_album):
 
         r = client.get(photo["thumbnail_url"])
         assert r.status_code == 200
-        assert r.headers["content-type"] == "image/jpeg"
+        # Aus der gemeinsamen Vorschau-Pipeline (WebP), seit 01.01.2027
+        assert r.headers["content-type"] == "image/webp"
+        assert r.content[:4] == b"RIFF" and r.content[8:12] == b"WEBP"
+        assert "immutable" in r.headers["cache-control"]
+
+        # Fremder Pfad bleibt zu
+        r = client.get("/api/memories-thumb/..%2F..%2Fetc/passwd.jpg?space=personal")
+        assert r.status_code == 404
     finally:
         client.put("/api/settings/me", json={"memories_scope": "both"})
 

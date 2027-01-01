@@ -18,11 +18,11 @@ from datetime import date as date_type
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import FileResponse
 
 from config import PHOTO_PATH_SHARED
-from core.filesystem_photos import FilesystemPhotosAPI
 from core.i18n import t as _t
+from core.thumb_pipeline import etag_for, get_thumb, get_thumb_path
 from routers.deps import _PHOTO_EXTS, require_session
 
 logger = logging.getLogger(__name__)
@@ -181,6 +181,11 @@ async def get_memories(request: Request, date: str = Query(None, pattern=r"^\d{2
         raise HTTPException(500, _t("memories.scan_error", request, {"msg": str(e)}))
 
 
+# Groessen des App-Vertrags → Groessen der Vorschau-Pipeline. "m" (400 px)
+# ist, was /api/memories in thumbnail_url ausgibt.
+_THUMB_SIZE = {"sm": "thumb", "m": "thumb", "xl": "preview"}
+
+
 @router.get("/api/memories-thumb/{album_name}/{filename}")
 async def get_memories_thumbnail(
     request   : Request,
@@ -195,18 +200,36 @@ async def get_memories_thumbnail(
     (App-Vertrag: thumbnail_url aus /api/memories). space=personal löst
     im Personal-Pfad der EIGENEN Session auf (03.09.2026) — fremde
     Personal-Fotos sind unerreichbar.
-    FilesystemPhotosAPI caches centrally in THUMB_CACHE_DIR/fs/.
+
+    Seit 01.01.2027 aus derselben Vorschau-Pipeline wie /api/thumbnail
+    (WebP, vom Vorwaermer schon erzeugt). Vorher lief hier eine zweite
+    Pipeline (JPEG, eigener Cache, nicht vorgewaermt), die das Bild beim
+    ersten Abruf des Tages auf der Hauptschleife aus dem Original
+    rechnete — im Log fuenf Abrufe zu je rund einer Sekunde bei jedem
+    ersten Oeffnen am Morgen.
     """
     session = _require_memories(request)
     if Path(filename).suffix.lower() not in _PHOTO_EXTS:
         raise HTTPException(415, _t("memories.no_photo_thumb", request, {"filename": filename}))
 
     base = session.personal_path if space == "personal" else PHOTO_PATH_SHARED
-    api = FilesystemPhotosAPI(base=base)
     photo_id = f"{album_name}/{filename}"
 
+    def _serve():
+        """Pfad pruefen, Vorschaubild sicherstellen. Dateizugriffe und
+        (nur bei fehlendem Cache) Pillow — deshalb im Thread."""
+        root = Path(base).resolve()
+        src  = (root / album_name / filename).resolve()
+        if not src.is_relative_to(root) or not src.is_file():
+            raise FileNotFoundError(photo_id)
+        pipeline_size = _THUMB_SIZE[size]
+        cache_file = get_thumb_path(src, pipeline_size)
+        if not cache_file.is_file():
+            get_thumb(src, pipeline_size)
+        return cache_file, etag_for(src)
+
     try:
-        data = api.get_thumbnail(photo_id, "", size)
+        cache_file, etag = await asyncio.to_thread(_serve)
     except FileNotFoundError:
         raise HTTPException(404, _t("memories.file_not_found", request, {"photo_id": photo_id}))
     except Exception as e:
@@ -215,14 +238,10 @@ async def get_memories_thumbnail(
 
     # ?v= wie bei /api/thumbnail: passende Kurzversion → immutable/1 Jahr
     cache = "public, max-age=86400"
-    if v:
-        from core.thumb_pipeline import etag_for
-        src = base / album_name / filename
-        if src.is_file() and etag_for(src).startswith(v):
-            cache = "public, max-age=31536000, immutable"
-    return Response(
-        content    = data,
-        media_type = "image/jpeg",
+    if v and etag.startswith(v):
+        cache = "public, max-age=31536000, immutable"
+    return FileResponse(
+        cache_file,
+        media_type = "image/webp",
         headers    = {"Cache-Control": cache},
     )
-
