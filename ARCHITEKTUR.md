@@ -132,7 +132,7 @@ eingehängte Datenordner (`./data`).
     ├── cover/…
     ├── preview/…
     ├── full/…
-    └── fs/…                     ← Pipeline B — anderer Satz, andere Größen!
+    └── fs/…                     ← Altbestand (bis 3.0.540), liest nichts mehr
 ```
 
 Dieser Baum ist **zum größten Teil wegwerfbar** — aber nicht ganz. Der
@@ -354,7 +354,7 @@ ein synchroner Zugriff im Event-Loop blockiert alle anderen Nutzer.
 
 ---
 
-## 6. Bilder: zwei Pipelines, ein Cache-Schlüssel
+## 6. Bilder: eine Pipeline, ein Cache-Schlüssel
 
 Das ist die häufigste Stolperfalle im Projekt.
 
@@ -367,15 +367,13 @@ Das ist die häufigste Stolperfalle im Projekt.
 | `preview` | 2048 | 82 | `xl` |
 | `full` | 4096 | 85 | *(keins)* |
 
-**Pipeline B — `core/filesystem_photos.py`** (älter, JPEG): benutzt
-**dieselben Kurznamen** `sm`/`m`/`xl` für **200/400/1200 px** und legt in
-`thumb-cache/fs/` ab.
-
-Die Pfade sind getrennt, die Namen kollidieren. Seit 01.01.2027 liefert
-keine Route mehr aus Pipeline B aus: `/api/memories-thumb` war der letzte
-Abnehmer und nimmt jetzt Pipeline A (`sm`/`m` → `thumb`, `xl` → `preview`).
-Die Klasse bleibt für das Auflisten von Ordnern; ihr `get_thumbnail` und
-der Ordner `fs/` sind Altbestand.
+**Pipeline B gibt es nicht mehr.** Bis 3.0.540 erzeugte
+`core/filesystem_photos.py` einen zweiten Satz (JPEG, dieselben Kurznamen
+`sm`/`m`/`xl` für 200/400/1200 px, Ordner `thumb-cache/fs/`), zuletzt nur
+noch für `/api/memories-thumb`. Die Route nimmt seit 01.01.2027 Pipeline A
+(`sm`/`m` → `thumb`, `xl` → `preview`), die Erzeugung ist ausgebaut. Die
+Klasse bleibt für das Auflisten von Ordnern. Ein noch vorhandener Ordner
+`fs/` wird von nichts mehr gelesen und kann von Hand gelöscht werden.
 
 **Cache-Schlüssel:** `sha1(absoluter Pfad + mtime_ns)`, abgelegt als
 `{size}/{key[:2]}/{key}.webp`. Zwei Konsequenzen:

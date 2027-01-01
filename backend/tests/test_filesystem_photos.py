@@ -48,20 +48,3 @@ def test_path_traversal_folder_blocked(photo_base):
     api = FilesystemPhotosAPI(photo_base)
     # "../" must not escape the base directory
     assert api.list_items("../secret") == []
-
-
-def test_path_traversal_file_blocked(photo_base):
-    api = FilesystemPhotosAPI(photo_base)
-    with pytest.raises(FileNotFoundError):
-        api.get_thumbnail("../outside.jpg", cache_key="", size="m")
-
-
-def test_cache_path_uses_hash(photo_base):
-    api = FilesystemPhotosAPI(photo_base)
-    src = photo_base / "Album A" / "photo.jpg"
-    p1 = api._cache_path(src, "m")
-    p2 = api._cache_path(src, "sm")
-    # Unterschiedliche Size → unterschiedlicher Cache-Pfad
-    assert p1 != p2
-    # Selbe Inputs → deterministisch
-    assert p1 == api._cache_path(src, "m")

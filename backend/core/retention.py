@@ -39,9 +39,10 @@ das Papier wirft sie zusammen, der Code darf das nicht:
    Deshalb ist es per Vorgabe **aus** und meldet nur, was es taete
    (`MPD_THUMB_SWEEP=1` schaltet scharf).
 
-Nicht angefasst: der zweite Thumbnail-Satz unter `thumb-cache/fs/`
-(Pipeline B in `core/filesystem_photos.py`, eigene Groessen, eigener
-Ordner).
+Nicht angefasst: ein Ordner `thumb-cache/fs/`. Das ist der Rest der
+zweiten, aelteren Vorschau-Erzeugung (bis 3.0.540 in
+`core/filesystem_photos.py`); seit sie ausgebaut ist, liest ihn nichts
+mehr. Er kann von Hand geloescht werden.
 """
 
 from __future__ import annotations
