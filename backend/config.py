@@ -149,6 +149,10 @@ TRAILS_SNAPSHOT_DAYS = int(_cfg.get("MPD_TRAILS_SNAPSHOT_DAYS", "90"))
 # was er entfernen wuerde. Scharf mit MPD_THUMB_SWEEP=1 — dann loescht er.
 THUMB_SWEEP_ENABLED    = _cfg.get("MPD_THUMB_SWEEP", "0") == "1"
 THUMB_SWEEP_GRACE_DAYS = int(_cfg.get("MPD_THUMB_SWEEP_GRACE_DAYS", "7"))
+# Abgebrochene Uploads in Teilen (`.upload_part.*` im Zielordner): so viele
+# Tage ohne neuen Teil bleiben sie zum Fortsetzen liegen, dann raeumt der
+# naechtliche Lauf sie weg.
+UPLOAD_PART_DAYS = int(_cfg.get("MPD_UPLOAD_PART_DAYS", "7"))
 
 # Rettungskopie (core/keep.py, privat/docs/specs/DATENMITNAHME.md).
 # Beim Deinstallieren entfernt der Docker-Worker den ganzen Datenordner. Was

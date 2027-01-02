@@ -9,9 +9,11 @@ GET    /api/recycle-status/{space}
 DELETE /api/album/{space}/{album_name}/file
 PUT    /api/album/{space}/{album_name}/file/{filename}   (Upload, 09/2026)
 POST   /api/album/{space}/{album_name}/file-check        (liegt der Inhalt schon da?)
+PATCH  /api/album/{space}/{album_name}/file/{filename}   (Upload in Teilen, fortsetzbar)
 """
 import asyncio
 import errno
+import fcntl
 import hashlib
 import json
 import logging
@@ -21,15 +23,15 @@ import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional, Tuple
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from core import events
 from core.i18n import t as _t
 from core.media_types import is_editable, unsupported_in, unassigned_in
-from core.timeline_index import invalidate_timeline_index
+from core.timeline_index import get_index_async, invalidate_timeline_index
 from routers.deps import (
     require_session, get_path, is_readonly, can_contribute, media_urls,
     _PHOTO_EXTS, _MEDIA_EXTS, _AUDIO_EXTS, _DOC_EXTS,
@@ -753,6 +755,61 @@ def _place_checked(tmp_path: str, album_dir: Path, filename: str,
     raise FileExistsError(filename)
 
 
+def _find_same_content_elsewhere(base: Path, items: List[dict], skip_album: str,
+                                 filename: str, sha256: str, size: int) -> Optional[Tuple[str, str]]:
+    """(Ordner, Name), unter dem genau dieser Inhalt in einem ANDEREN Ordner
+    des Bestands liegt — die Datei wurde inzwischen in ein Album
+    einsortiert. None, wenn nicht.
+
+    Gesucht wird ueber die Namen im Zeitstrahl-Index (der liegt im
+    Speicher), nicht ueber den Inhalt: in Frage kommt nur, was `filename`
+    heisst oder einen seiner Ausweichnamen traegt (`-2` vom Upload, `_1`
+    vom Einsortieren). Erst dann wird verglichen, erst die Groesse, dann
+    die Bytes. Es bleibt dabei: keine Inhalts-Datenbank.
+    """
+    p = Path(filename)
+    family = re.compile(rf"^{re.escape(p.stem)}(-\d+)?(_\d+)?{re.escape(p.suffix)}$", re.IGNORECASE)
+    for item in items:
+        name = item["file"]
+        if item["album"] == skip_album or not name.startswith(p.stem) or not family.match(name):
+            continue
+        if _has_content(base / item["album"] / name, sha256, size):
+            return item["album"], name
+    return None
+
+
+# Teil-Uploads (02.01.2027, UPLOAD.md Stufe 3): Ein langes Video ueber ein
+# langsames Netz brach ab und begann von vorn, beliebig oft. Jetzt behaelt
+# der Server, was angekommen ist, und der Client schickt beim naechsten
+# Versuch nur den Rest. Muster: tus 1.0 (Stand abfragen, PATCH mit
+# Upload-Offset, 409 bei falschem Stand, „store as much of the received
+# data as possible") und Nextcloud (unfertige Uploads verfallen).
+#
+# Der Teil liegt als `.upload_part.<sha256>` im Zielordner: derselbe Ort wie
+# die Zwischendatei des normalen Uploads, damit das Ablegen ein link(2)
+# bleibt. Sein Name ist die Pruefsumme des Ganzen, seine Groesse der Stand.
+# Mehr Zustand gibt es nicht — keine Sitzung, keine Datenbank. Dateien mit
+# fuehrendem Punkt sieht weder der Zeitstrahl noch der Vorwaermer; der
+# naechtliche Aufraeumlauf entfernt liegengebliebene Teile.
+_PART_PREFIX = ".upload_part."
+
+
+def _part_path(album_dir: Path, sha256: str) -> Path:
+    return album_dir / f"{_PART_PREFIX}{sha256}"
+
+
+def _part_offset(album_dir: Path, sha256: str) -> int:
+    try:
+        return _part_path(album_dir, sha256).stat().st_size
+    except OSError:
+        return 0
+
+
+def _header_int(request: Request, name: str) -> Optional[int]:
+    v = request.headers.get(name, "").strip()
+    return int(v) if v.isdigit() else None
+
+
 def _upload_target(request: Request, session, space: str, album_name: str, filename: str) -> Path:
     """Gemeinsame Pruefung fuer Upload und Vorabfrage: Recht, Ordner- und
     Dateiname, Endung. Liefert den Zielordner (muss nicht existieren)."""
@@ -784,20 +841,40 @@ class FileCheckRequest(BaseModel):
 
 @router.post("/api/album/{space}/{album_name}/file-check")
 async def check_file(request: Request, space: str, album_name: str, body: FileCheckRequest):
-    """Vorabfrage vor einem Upload: Liegt genau dieser Inhalt im Ordner
-    schon unter `filename` oder einem seiner Ausweichnamen? Dann muss der
-    Client nichts uebertragen (bei einem Video sind das Minuten).
+    """Vorabfrage vor einem Upload: Liegt genau dieser Inhalt schon da?
+    Dann muss der Client nichts uebertragen (bei einem Video sind das
+    Minuten).
 
-    Antwort immer 200: {"duplicate": false} oder
-    {"duplicate": true, "filename": "<Name auf dem Server>"}.
+    Gesucht wird zuerst im Zielordner unter `filename` und seinen
+    Ausweichnamen, danach in den anderen Ordnern desselben Bestands (die
+    Datei wurde inzwischen in ein Album einsortiert).
+
+    Antwort immer 200:
+      {"duplicate": false, "filename": null, "album": null, "offset": N}
+      {"duplicate": true,  "filename": "<Name>", "album": "<Ordner>", "offset": 0}
+    `offset`: so viele Bytes eines abgebrochenen Uploads in Teilen (PATCH)
+    liegen schon hier; 0, wenn keiner begonnen ist.
     """
     session = require_session(request)
     album_dir = _upload_target(request, session, space, album_name, body.filename)
-    if not album_dir.is_dir():
-        return {"duplicate": False, "filename": None}
-    name = await asyncio.to_thread(
-        _find_same_content, album_dir, body.filename, body.sha256.lower(), body.size)
-    return {"duplicate": name is not None, "filename": name}
+    sha256 = body.sha256.lower()
+    if album_dir.is_dir():
+        name = await asyncio.to_thread(
+            _find_same_content, album_dir, body.filename, sha256, body.size)
+        if name is not None:
+            return {"duplicate": True, "filename": name, "album": album_name, "offset": 0}
+    base = get_path(session, space).resolve()
+    try:
+        items = await get_index_async(base)
+    except Exception as e:   # der Index ist hier nur Hilfe, nie Voraussetzung
+        logger.warning("file-check: Zeitstrahl-Index nicht lesbar: %s", e)
+        items = []
+    found = await asyncio.to_thread(
+        _find_same_content_elsewhere, base, items, album_name, body.filename, sha256, body.size)
+    if found is not None:
+        return {"duplicate": True, "filename": found[1], "album": found[0], "offset": 0}
+    return {"duplicate": False, "filename": None, "album": None,
+            "offset": _part_offset(album_dir, sha256)}
 
 
 @router.put("/api/album/{space}/{album_name}/file/{filename}")
@@ -901,6 +978,16 @@ async def upload_file(
             pass
         raise
 
+    return _upload_done(request, space, album_name, album_dir, filename, final_name,
+                        duplicate, size, sha256, add_to_album)
+
+
+def _upload_done(request: Request, space: str, album_name: str, album_dir: Path,
+                 filename: str, final_name: str, duplicate: bool, size: int,
+                 sha256: str, add_to_album: bool = False) -> dict:
+    """Nach dem Ablegen: Element, Vorschau, Index, Antwort. Gemeinsam fuer
+    den Upload am Stueck (PUT) und den in Teilen (PATCH)."""
+    suffix = Path(filename).suffix.lower()
     dest = album_dir / final_name
     from core.thumb_pipeline import etag_for
     if duplicate:
@@ -956,6 +1043,112 @@ async def upload_file(
     if final_name != filename:
         result["renamed_from"] = filename
     return result
+
+
+@router.patch("/api/album/{space}/{album_name}/file/{filename}")
+async def upload_file_part(request: Request, space: str, album_name: str, filename: str):
+    """Upload in Teilen: haengt den Anfragekoerper an das an, was von dieser
+    Datei schon angekommen ist. Fuer grosse Dateien, damit ein Abbruch
+    nicht alles kostet.
+
+    Koepfe (alle Pflicht):
+      X-MPD-SHA256   Pruefsumme der GANZEN Datei; sie benennt den Upload.
+      Upload-Length  Groesse der ganzen Datei in Bytes.
+      Upload-Offset  ab welchem Byte dieser Koerper beginnt. Muss der Stand
+                     des Servers sein (file-check nennt ihn als `offset`).
+
+    Antworten:
+      204  Teil angenommen, Datei noch nicht vollstaendig; Kopf
+           Upload-Offset nennt den neuen Stand.
+      200  vollstaendig: Pruefsumme stimmt, Datei ist abgelegt. Antwort wie
+           beim PUT mit Pruefsumme (duplicate, renamed_from, sha256).
+      409  Upload-Offset ist nicht der Stand des Servers; Kopf
+           Upload-Offset nennt den richtigen, nichts wurde veraendert.
+      422  vollstaendig, aber die Pruefsumme weicht ab; der Teil ist
+           verworfen, der Client beginnt bei 0.
+      423  ein anderer Abruf schreibt gerade an diesem Upload.
+
+    Bricht die Verbindung ab, bleibt liegen, was angekommen ist.
+    """
+    session = require_session(request)
+    album_dir = _upload_target(request, session, space, album_name, filename)
+
+    given = (request.headers.get(_SHA256_HEADER) or "").strip().lower()
+    if not _SHA256_RE.match(given):
+        raise HTTPException(400, _t("album.upload_checksum_invalid", request))
+    offset = _header_int(request, "upload-offset")
+    length = _header_int(request, "upload-length")
+    if offset is None or length is None or length < 1 or offset > length:
+        raise HTTPException(400, _t("album.upload_part_headers", request))
+    if length > _UPLOAD_MAX_BYTES:
+        raise HTTPException(413, _t("album.upload_too_large", request))
+
+    if not album_dir.exists():
+        album_dir.mkdir(parents=False)
+        logger.info("Upload: Ordner angelegt: %s/%s", space, album_name)
+    elif not album_dir.is_dir():
+        raise HTTPException(400, _t("common.invalid_path", request))
+
+    part = _part_path(album_dir, given)
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        # Zwei Schreiber am selben Teil wuerden ihn verderben.
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise HTTPException(423, _t("album.upload_part_busy", request))
+        have = os.fstat(fd).st_size
+        if have != offset:
+            raise HTTPException(409, _t("album.upload_part_offset", request, {"offset": have}),
+                                headers={"Upload-Offset": str(have)})
+        os.lseek(fd, 0, os.SEEK_END)
+        # Kommt alles in einem Zug, rechnet der Server gleich mit; sonst
+        # liest er am Ende das Ganze von der Platte.
+        digest = hashlib.sha256() if offset == 0 else None
+        received = offset
+        try:
+            async for chunk in request.stream():
+                if received + len(chunk) > length:
+                    os.ftruncate(fd, offset)
+                    raise HTTPException(400, _t("album.upload_part_headers", request))
+                view = memoryview(chunk)
+                while view:
+                    view = view[os.write(fd, view):]
+                if digest is not None:
+                    digest.update(chunk)
+                received += len(chunk)
+        except HTTPException:
+            raise
+        except BaseException:
+            # Verbindung weg: was da ist, bleibt fuer den naechsten Versuch.
+            logger.info("Upload in Teilen: %s/%s/%s unterbrochen bei %d von %d Bytes",
+                        space, album_name, filename, received, length)
+            raise
+
+        if received < length:
+            return Response(status_code=204, headers={"Upload-Offset": str(received)})
+
+        sha256 = digest.hexdigest() if digest is not None else await asyncio.to_thread(_sha256_file, part)
+        if sha256 != given:
+            os.unlink(part)
+            logger.warning("Upload in Teilen: %s/%s/%s abgelehnt — Prüfsumme weicht ab "
+                           "(%d Bytes), Teil verworfen", space, album_name, filename, length)
+            raise HTTPException(422, _t("album.upload_checksum_mismatch", request))
+        await asyncio.to_thread(os.fsync, fd)
+        try:
+            final_name, duplicate = await asyncio.to_thread(
+                _place_checked, str(part), album_dir, filename, sha256, length)
+        except FileExistsError:
+            raise HTTPException(409, _t("album.file_exists", request, {"file": filename}))
+        if duplicate:
+            os.unlink(part)
+        if offset:
+            logger.info("Upload in Teilen: %s/%s/%s fortgesetzt ab Byte %d",
+                        space, album_name, filename, offset)
+    finally:
+        os.close(fd)
+    return _upload_done(request, space, album_name, album_dir, filename, final_name,
+                        duplicate, length, sha256)
 
 
 # ---------------------------------------------------------------------------

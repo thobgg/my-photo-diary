@@ -412,6 +412,35 @@ def _mb(b: int) -> str:
     return f"{b / 1024 / 1024:.0f} MB"
 
 
+def sweep_upload_parts(spaces: Iterable[Path], *, max_age_days: int = None) -> dict:
+    """Liegengebliebene Teil-Uploads entfernen (`.upload_part.<sha256>` im
+    Zielordner, siehe routers/album_files.py). Ein Teil, an den seit
+    `max_age_days` Tagen nichts mehr angehaengt wurde, wird nicht mehr
+    fortgesetzt. Muster: Nextcloud laesst unfertige Uploads nach Untaetigkeit
+    verfallen."""
+    if max_age_days is None:
+        max_age_days = config.UPLOAD_PART_DAYS
+    grenze = time.time() - max_age_days * 86400
+    r = {"geloescht": 0, "bytes": 0}
+    for base in spaces:
+        for d in _album_dirs(base):
+            try:
+                teile = [f for f in d.iterdir()
+                         if f.name.startswith(".upload_part.") and f.is_file()]
+            except OSError:
+                continue
+            for f in teile:
+                try:
+                    st = f.stat()
+                    if st.st_mtime < grenze:
+                        f.unlink()
+                        r["geloescht"] += 1
+                        r["bytes"] += st.st_size
+                except OSError:
+                    pass
+    return r
+
+
 def run_housekeeping() -> dict:
     """Taeglicher Aufraeumlauf. Synchron — der Aufrufer schickt ihn in
     einen Thread."""
@@ -452,6 +481,16 @@ def run_housekeeping() -> dict:
                         sweep["geloescht"], _mb(sweep["bytes"]))
     except Exception as e:
         logger.warning("Kehren fehlgeschlagen: %s", e)
+
+    # Abgebrochene Uploads in Teilen, die niemand mehr fortsetzt.
+    try:
+        teile = sweep_upload_parts(known_spaces()[0])
+        ergebnis["teil_uploads"] = teile
+        if teile["geloescht"]:
+            logger.info("Aufraeumen: %d abgebrochene Uploads entfernt (%s)",
+                        teile["geloescht"], _mb(teile["bytes"]))
+    except Exception as e:
+        logger.warning("Aufraeumen der Teil-Uploads fehlgeschlagen: %s", e)
 
     # Elemente, die ins Leere zeigen — nur melden.
     try:

@@ -332,16 +332,18 @@ def test_vorabfrage_sagt_ob_der_inhalt_schon_da_liegt(client, login, personal_al
     import uuid
     neu = f"2031 - Gibt es nicht {uuid.uuid4().hex[:8]}"
     r = _check(client, neu, name, a)
-    assert r.status_code == 200 and r.json() == {"duplicate": False, "filename": None}
+    assert r.status_code == 200 and r.json() == {
+        "duplicate": False, "filename": None, "album": None, "offset": 0}
     assert not (_ordner(neu)).exists()
 
     assert _check(client, personal_album, name, a).json()["duplicate"] is False
     assert _put_sha(client, personal_album, name, a).status_code == 200
     assert _put_sha(client, personal_album, name, b).json()["filename"] == "2027-01-02_15-00-00-2.jpg"
 
-    assert _check(client, personal_album, name, a).json() == {"duplicate": True, "filename": name}
+    assert _check(client, personal_album, name, a).json() == {
+        "duplicate": True, "filename": name, "album": personal_album, "offset": 0}
     assert _check(client, personal_album, name, b).json() == {
-        "duplicate": True, "filename": "2027-01-02_15-00-00-2.jpg"}
+        "duplicate": True, "filename": "2027-01-02_15-00-00-2.jpg", "album": personal_album, "offset": 0}
     assert _check(client, personal_album, name, _jpeg_bytes((3, 3, 3))).json()["duplicate"] is False
     # Gleicher Inhalt unter fremdem Namen zählt nicht: verglichen wird nur
     # die Namensfamilie, es gibt keine Inhalts-Datenbank.
@@ -380,3 +382,189 @@ def test_zwei_gleiche_uploads_zugleich_ergeben_eine_datei(tmp_path):
     finally:
         album_files._find_same_content = echt
     assert sorted(p.name for p in tmp_path.iterdir() if not p.name.startswith(".")) == ["x.jpg"]
+
+
+# --- Upload in Teilen, Dubletten über Ordnergrenzen (Stufe 3, 02.01.2027) ----
+
+def _patch(client, album, filename, data, offset, total, sha, space="personal"):
+    return client.patch(
+        f"/api/album/{space}/{quote(album)}/file/{quote(filename)}", content=data,
+        headers={"X-MPD-SHA256": sha, "Upload-Offset": str(offset), "Upload-Length": str(total),
+                 "Content-Type": "application/offset+octet-stream"})
+
+
+def _teile(personal_album):
+    return sorted(p.name for p in _ordner(personal_album).iterdir()
+                  if p.name.startswith(".upload_part."))
+
+
+def _gross(n=300_000, seed=7):
+    import random
+    return random.Random(seed).randbytes(n)
+
+
+def test_upload_in_teilen_wird_nach_abbruch_fortgesetzt(client, login, personal_album):
+    login()
+    name = "2027-01-03_10-00-00.mp4"
+    data = _gross()
+    sha = _sha(data)
+
+    # Vorabfrage: nichts da, kein Teil begonnen.
+    assert _check(client, personal_album, name, data).json() == {
+        "duplicate": False, "filename": None, "album": None, "offset": 0}
+
+    # Erster Teil kommt an, dann „bricht die Verbindung ab".
+    r = _patch(client, personal_album, name, data[:100_000], 0, len(data), sha)
+    assert r.status_code == 204, r.text
+    assert r.headers["upload-offset"] == "100000"
+    assert _teile(personal_album) == [f".upload_part.{sha}"]
+    assert _namen(personal_album, "2027-01-03_10-00-00") == []      # noch keine Datei
+
+    # Der Client fragt, wo der Server steht, und schickt den Rest.
+    assert _check(client, personal_album, name, data).json()["offset"] == 100_000
+    r = _patch(client, personal_album, name, data[100_000:], 100_000, len(data), sha)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["filename"] == name and body["sha256"] == sha and body["duplicate"] is False
+    assert body["size"] == len(data) and body["type"] == "video"
+    assert (_ordner(personal_album) / name).read_bytes() == data
+    assert _teile(personal_album) == []
+    assert _check(client, personal_album, name, data).json()["duplicate"] is True
+
+
+def test_upload_in_teilen_in_einem_zug_und_mit_belegtem_namen(client, login, personal_album):
+    login()
+    name = "2027-01-03_11-00-00.mp4"
+    a, b = _gross(seed=1), _gross(seed=2)
+    r = _patch(client, personal_album, name, a, 0, len(a), _sha(a))
+    assert r.status_code == 200 and r.json()["filename"] == name
+    # Anderer Inhalt, gleicher Name: Ausweichname vom Server, wie beim PUT.
+    r = _patch(client, personal_album, name, b, 0, len(b), _sha(b))
+    assert r.status_code == 200, r.text
+    assert r.json()["filename"] == "2027-01-03_11-00-00-2.mp4"
+    assert r.json()["renamed_from"] == name
+    # Gleicher Inhalt noch einmal: Dublette, nichts bleibt liegen.
+    r = _patch(client, personal_album, name, a, 0, len(a), _sha(a))
+    assert r.status_code == 200 and r.json()["duplicate"] is True and r.json()["filename"] == name
+    assert _teile(personal_album) == []
+    assert len(_namen(personal_album, "2027-01-03_11-00-00")) == 2
+
+
+def test_falscher_stand_veraendert_nichts_und_nennt_den_richtigen(client, login, personal_album):
+    login()
+    name = "2027-01-03_12-00-00.mp4"
+    data = _gross()
+    sha = _sha(data)
+    assert _patch(client, personal_album, name, data[:50_000], 0, len(data), sha).status_code == 204
+    teil = _ordner(personal_album) / f".upload_part.{sha}"
+
+    for falsch in (0, 40_000, 60_000):
+        r = _patch(client, personal_album, name, data[falsch:], falsch, len(data), sha)
+        assert r.status_code == 409, r.text
+        assert r.headers["upload-offset"] == "50000"
+        assert teil.stat().st_size == 50_000
+    # Mit dem richtigen Stand geht es weiter.
+    r = _patch(client, personal_album, name, data[50_000:], 50_000, len(data), sha)
+    assert r.status_code == 200 and (_ordner(personal_album) / name).read_bytes() == data
+
+
+def test_teile_mit_falscher_pruefsumme_werden_verworfen(client, login, personal_album):
+    login()
+    name = "2027-01-03_13-00-00.mp4"
+    data = _gross()
+    luege = "0" * 64
+    assert _patch(client, personal_album, name, data[:100_000], 0, len(data), luege).status_code == 204
+    r = _patch(client, personal_album, name, data[100_000:], 100_000, len(data), luege)
+    assert r.status_code == 422, r.text
+    assert _teile(personal_album) == [] and _namen(personal_album, "2027-01-03_13-00-00") == []
+    # In einem Zug genauso.
+    assert _patch(client, personal_album, name, data, 0, len(data), luege).status_code == 422
+    assert _teile(personal_album) == [] and _namen(personal_album, "2027-01-03_13-00-00") == []
+
+
+def test_teil_upload_prueft_koepfe_und_grenzen(client, login, personal_album):
+    a = _gross(1000)
+    sha = _sha(a)
+    client.cookies.clear()
+    assert _patch(client, personal_album, "a.mp4", a, 0, len(a), sha).status_code == 401
+    login()
+    assert _patch(client, personal_album, "a.mp4", a, 0, len(a), "kurz").status_code == 400
+    assert _patch(client, personal_album, "a.txt", a, 0, len(a), sha).status_code == 415
+    assert _patch(client, personal_album, "a.mp4", a, 2000, len(a), sha).status_code == 400   # Stand hinter dem Ende
+    url = f"/api/album/personal/{quote(personal_album)}/file/a.mp4"
+    assert client.patch(url, content=a, headers={"X-MPD-SHA256": sha}).status_code == 400     # Koepfe fehlen
+    # Mehr Bytes als angekuendigt: abgelehnt, der Teil steht wieder am Anfang.
+    r = _patch(client, personal_album, "a.mp4", a + b"zuviel", 0, len(a), sha)
+    assert r.status_code == 400
+    assert (_ordner(personal_album) / f".upload_part.{sha}").stat().st_size == 0
+    assert _namen(personal_album, "a.") == []
+    login(VIEWER[0], VIEWER[1])
+    assert _patch(client, "Egal", "a.mp4", a, 0, len(a), sha, space="shared").status_code == 403
+
+
+def test_zweiter_schreiber_am_selben_teil_wird_abgewiesen(client, login, personal_album):
+    import fcntl
+    import os
+    login()
+    data = _gross(1000)
+    sha = _sha(data)
+    teil = _ordner(personal_album) / f".upload_part.{sha}"
+    fd = os.open(teil, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)      # jemand schreibt gerade
+        r = _patch(client, personal_album, "b.mp4", data, 0, len(data), sha)
+        assert r.status_code == 423, r.text
+    finally:
+        os.close(fd)
+    assert _patch(client, personal_album, "b.mp4", data, 0, len(data), sha).status_code == 200
+
+
+def test_einsortierte_datei_wird_in_anderem_ordner_wiedererkannt(client, login, personal_album):
+    """Merkliste weg, Datei inzwischen im Album: die Vorabfrage findet sie
+    ueber den Namen im Zeitstrahl und vergleicht den Inhalt."""
+    import shutil
+    import uuid
+    from core.timeline_index import invalidate_timeline_index
+    login()
+    name = f"2027-01-04_10-00-00-{uuid.uuid4().hex[:6]}.jpg"
+    a, b = _jpeg_bytes((11, 22, 33)), _jpeg_bytes((44, 55, 66))
+    durchlauf = f"2033 Durchlauf {uuid.uuid4().hex[:6]}"
+    assert _put_sha(client, durchlauf, name, a).status_code == 200
+
+    # Einsortiert: die Datei zieht in das Album um, einmal unter ihrem
+    # Namen, einmal (zweite Datei) unter dem Ausweichnamen des Einsortierens.
+    ziel = _ordner(personal_album)
+    shutil.move(str(_ordner(durchlauf) / name), str(ziel / name))
+    stem, ext = name.rsplit(".", 1)
+    (ziel / f"{stem}_1.{ext}").write_bytes(b)
+    invalidate_timeline_index(_ordner(durchlauf), ziel)
+
+    r = _check(client, durchlauf, name, a).json()
+    assert r == {"duplicate": True, "filename": name, "album": personal_album, "offset": 0}
+    r = _check(client, durchlauf, name, b).json()
+    assert r["duplicate"] is True and r["filename"] == f"{stem}_1.{ext}" and r["album"] == personal_album
+    # Gleicher Name, anderer Inhalt: keine Dublette.
+    assert _check(client, durchlauf, name, _jpeg_bytes((7, 7, 7))).json()["duplicate"] is False
+    # Gleicher Inhalt unter fremdem Namen zaehlt weiterhin nicht.
+    assert _check(client, durchlauf, "2027-01-04_23-59-59.jpg", a).json()["duplicate"] is False
+    shutil.rmtree(_ordner(durchlauf))
+
+
+def test_aufraeumen_entfernt_nur_alte_teil_uploads(tmp_path):
+    import os
+    import time
+    from core import retention
+    album = tmp_path / "2027"
+    album.mkdir()
+    alt = album / (".upload_part." + "a" * 64)
+    neu = album / (".upload_part." + "b" * 64)
+    foto = album / "bild.jpg"
+    for f in (alt, neu, foto):
+        f.write_bytes(b"x" * 10)
+    vor_zehn_tagen = time.time() - 10 * 86400
+    os.utime(alt, (vor_zehn_tagen, vor_zehn_tagen))
+    os.utime(foto, (vor_zehn_tagen, vor_zehn_tagen))
+
+    r = retention.sweep_upload_parts([tmp_path], max_age_days=7)
+    assert r == {"geloescht": 1, "bytes": 10}
+    assert not alt.exists() and neu.exists() and foto.exists()
