@@ -805,6 +805,34 @@ def _part_offset(album_dir: Path, sha256: str) -> int:
         return 0
 
 
+# Wer gerade an welchem Teil schreibt: Pfad → (aufhoeren, fertig).
+#
+# Verliert das Handy mitten im Upload das WLAN, merkt der Server davon oft
+# nichts: die Verbindung bleibt stumm offen, der alte Abruf wartet weiter
+# auf Bytes und hielte den Teil fest. Der naechste Versuch des Clients
+# kaeme dann nicht heran. Deshalb bittet jeder neue Abruf (Vorabfrage oder
+# PATCH) den laufenden Schreiber aufzuhoeren; der legt ab, was er hat, und
+# gibt den Teil frei. So loest es auch tusd, der Referenzserver von tus
+# („allowing request handler to ask for a lock to be released").
+_part_writers: dict = {}
+_ENDE = object()
+
+
+async def _release_part(part: Path, timeout: float = 10.0) -> bool:
+    """Den laufenden Schreiber dieses Teils bitten aufzuhoeren und warten,
+    bis er freigegeben hat. True = frei."""
+    w = _part_writers.get(str(part))
+    if w is None:
+        return True
+    stop, done = w
+    stop.set()
+    try:
+        await asyncio.wait_for(done.wait(), timeout)
+        return True
+    except asyncio.TimeoutError:
+        return False
+
+
 def _header_int(request: Request, name: str) -> Optional[int]:
     v = request.headers.get(name, "").strip()
     return int(v) if v.isdigit() else None
@@ -873,6 +901,9 @@ async def check_file(request: Request, space: str, album_name: str, body: FileCh
         _find_same_content_elsewhere, base, items, album_name, body.filename, sha256, body.size)
     if found is not None:
         return {"duplicate": True, "filename": found[1], "album": found[0], "offset": 0}
+    # Haengt noch ein alter Abruf an diesem Upload, soll er jetzt aufhoeren:
+    # der Stand, den der Client gleich bekommt, muss der endgueltige sein.
+    await _release_part(_part_path(album_dir, sha256))
     return {"duplicate": False, "filename": None, "album": None,
             "offset": _part_offset(album_dir, sha256)}
 
@@ -1066,9 +1097,12 @@ async def upload_file_part(request: Request, space: str, album_name: str, filena
            Upload-Offset nennt den richtigen, nichts wurde veraendert.
       422  vollstaendig, aber die Pruefsumme weicht ab; der Teil ist
            verworfen, der Client beginnt bei 0.
-      423  ein anderer Abruf schreibt gerade an diesem Upload.
+      423  ein anderer Abruf schreibt an diesem Upload und gibt ihn nicht
+           frei.
 
-    Bricht die Verbindung ab, bleibt liegen, was angekommen ist.
+    Bricht die Verbindung ab, bleibt liegen, was angekommen ist. Kommt
+    ein neuer Abruf fuer denselben Upload, hoert ein noch laufender auf
+    (siehe _part_writers); er antwortet mit 409 und seinem Stand.
     """
     session = require_session(request)
     album_dir = _upload_target(request, session, space, album_name, filename)
@@ -1090,9 +1124,24 @@ async def upload_file_part(request: Request, space: str, album_name: str, filena
         raise HTTPException(400, _t("common.invalid_path", request))
 
     part = _part_path(album_dir, given)
-    fd = os.open(part, os.O_WRONLY | os.O_CREAT, 0o600)
+    key = str(part)
+    # Einen haengenden Vorgaenger abloesen. Nach der letzten Pruefung folgt
+    # bis zum Eintragen kein await: zwei Neue koennen sich nicht beide
+    # eintragen.
+    for _ in range(3):
+        if key not in _part_writers:
+            break
+        if not await _release_part(part):
+            raise HTTPException(423, _t("album.upload_part_busy", request))
+    else:
+        raise HTTPException(423, _t("album.upload_part_busy", request))
+    stop, done = asyncio.Event(), asyncio.Event()
+    _part_writers[key] = (stop, done)
+    fd = -1
     try:
-        # Zwei Schreiber am selben Teil wuerden ihn verderben.
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT, 0o600)
+        # Zweiter Riegel, falls je mehrere Prozesse laufen: zwei Schreiber
+        # am selben Teil wuerden ihn verderben.
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -1106,8 +1155,20 @@ async def upload_file_part(request: Request, space: str, album_name: str, filena
         # liest er am Ende das Ganze von der Platte.
         digest = hashlib.sha256() if offset == 0 else None
         received = offset
+        abgeloest = False
+        body = request.stream().__aiter__()
+        stop_wait = asyncio.ensure_future(stop.wait())
         try:
-            async for chunk in request.stream():
+            while True:
+                nxt = asyncio.ensure_future(anext(body, _ENDE))
+                await asyncio.wait({nxt, stop_wait}, return_when=asyncio.FIRST_COMPLETED)
+                if not nxt.done():
+                    nxt.cancel()
+                    abgeloest = True
+                    break
+                chunk = nxt.result()
+                if chunk is _ENDE:
+                    break
                 if received + len(chunk) > length:
                     os.ftruncate(fd, offset)
                     raise HTTPException(400, _t("album.upload_part_headers", request))
@@ -1124,6 +1185,14 @@ async def upload_file_part(request: Request, space: str, album_name: str, filena
             logger.info("Upload in Teilen: %s/%s/%s unterbrochen bei %d von %d Bytes",
                         space, album_name, filename, received, length)
             raise
+        finally:
+            stop_wait.cancel()
+
+        if abgeloest and received < length:
+            logger.info("Upload in Teilen: %s/%s/%s abgelöst bei %d von %d Bytes "
+                        "(ein neuer Abruf setzt fort)", space, album_name, filename, received, length)
+            raise HTTPException(409, _t("album.upload_part_offset", request, {"offset": received}),
+                                headers={"Upload-Offset": str(received)})
 
         if received < length:
             return Response(status_code=204, headers={"Upload-Offset": str(received)})
@@ -1146,7 +1215,11 @@ async def upload_file_part(request: Request, space: str, album_name: str, filena
             logger.info("Upload in Teilen: %s/%s/%s fortgesetzt ab Byte %d",
                         space, album_name, filename, offset)
     finally:
-        os.close(fd)
+        if fd >= 0:
+            os.close(fd)
+        if _part_writers.get(key) == (stop, done):
+            del _part_writers[key]
+        done.set()
     return _upload_done(request, space, album_name, album_dir, filename, final_name,
                         duplicate, length, sha256)
 

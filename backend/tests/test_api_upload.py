@@ -568,3 +568,81 @@ def test_aufraeumen_entfernt_nur_alte_teil_uploads(tmp_path):
     r = retention.sweep_upload_parts([tmp_path], max_age_days=7)
     assert r == {"geloescht": 1, "bytes": 10}
     assert not alt.exists() and neu.exists() and foto.exists()
+
+
+class _StummerAbruf:
+    """Ein PATCH, dessen Verbindung nach den ersten Bytes verstummt, ohne
+    dass der Server es merkt (WLAN weg)."""
+
+    def __init__(self, sha, offset, total, teile, verstummt=False):
+        self.headers = {"x-mpd-sha256": sha, "upload-offset": str(offset),
+                        "upload-length": str(total)}
+        self.cookies = {}
+        self.query_params = {}
+        self._teile, self._verstummt = teile, verstummt
+
+    async def stream(self):
+        import asyncio
+        for t in self._teile:
+            yield t
+        if self._verstummt:
+            await asyncio.Event().wait()
+
+
+def _ohne_drumherum(monkeypatch, ordner):
+    from routers import album_files as af
+    monkeypatch.setattr(af, "require_session", lambda request: None)
+    monkeypatch.setattr(af, "_upload_target", lambda *a, **k: ordner)
+    monkeypatch.setattr(af, "_upload_done",
+                        lambda request, space, album, album_dir, filename, final_name,
+                        duplicate, size, sha256, *a: {"filename": final_name, "sha256": sha256})
+    return af
+
+
+def test_stumm_haengender_abruf_wird_vom_naechsten_abgeloest(tmp_path, monkeypatch):
+    """Ohne das hielte der alte Abruf den Teil fest, bis das Betriebssystem
+    die tote Verbindung aufgibt (Stunden), und das Fortsetzen scheiterte."""
+    import asyncio
+    af = _ohne_drumherum(monkeypatch, tmp_path)
+    data = _gross(200_000)
+    sha = _sha(data)
+    teil = tmp_path / f".upload_part.{sha}"
+
+    async def ablauf():
+        alt = asyncio.ensure_future(af.upload_file_part(
+            _StummerAbruf(sha, 0, len(data), [data[:50_000]], verstummt=True), "personal", "x", "v.mp4"))
+        await asyncio.sleep(0.05)
+        assert teil.stat().st_size == 50_000 and not alt.done()
+
+        # Der neue Abruf loest den alten ab und setzt an dessen Stand fort.
+        neu = await asyncio.wait_for(af.upload_file_part(
+            _StummerAbruf(sha, 50_000, len(data), [data[50_000:]]), "personal", "x", "v.mp4"), 5)
+        assert neu == {"filename": "v.mp4", "sha256": sha}
+        # Der alte endet mit 409 und seinem Stand, statt ewig zu warten.
+        try:
+            await asyncio.wait_for(alt, 5)
+            raise AssertionError("der alte Abruf haette mit 409 enden muessen")
+        except af.HTTPException as e:
+            assert e.status_code == 409 and e.headers["Upload-Offset"] == "50000"
+
+    asyncio.run(ablauf())
+    assert (tmp_path / "v.mp4").read_bytes() == data
+    assert not teil.exists() and af._part_writers == {}
+
+
+def test_vorabfrage_gibt_einen_haengenden_teil_frei(tmp_path, monkeypatch):
+    import asyncio
+    af = _ohne_drumherum(monkeypatch, tmp_path)
+    data = _gross(100_000)
+    sha = _sha(data)
+
+    async def ablauf():
+        alt = asyncio.ensure_future(af.upload_file_part(
+            _StummerAbruf(sha, 0, len(data), [data[:30_000]], verstummt=True), "personal", "x", "w.mp4"))
+        await asyncio.sleep(0.05)
+        assert await af._release_part(af._part_path(tmp_path, sha), timeout=5) is True
+        assert alt.done() and af._part_writers == {}
+        assert af._part_offset(tmp_path, sha) == 30_000
+        alt.exception()     # abgeholt
+
+    asyncio.run(ablauf())
