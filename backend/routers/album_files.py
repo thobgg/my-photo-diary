@@ -9,6 +9,8 @@ GET    /api/recycle-status/{space}
 DELETE /api/album/{space}/{album_name}/file
 PUT    /api/album/{space}/{album_name}/file/{filename}   (Upload, 09/2026)
 """
+import asyncio
+import errno
 import json
 import logging
 import os
@@ -467,7 +469,8 @@ async def delete_photo_file(request: Request, space: str, album_name: str, body:
 #
 # Roher Body statt Multipart: keine neue Abhängigkeit (python-multipart),
 # OkHttp streamt PUT-Bytes direkt, und der Server schreibt atomar
-# (tmp + os.replace). Vertrag: privat/docs/API_CHANGES.md.
+# (Zwischendatei, fsync, Ablegen ohne Ueberschreiben: _place_exclusive).
+# Vertrag: privat/docs/API_CHANGES.md.
 # ---------------------------------------------------------------------------
 
 def _same_bytes(a: Path, b: Path) -> bool:
@@ -599,6 +602,53 @@ _UPLOAD_CHUNK_LOG = 256 * 1024 * 1024       # Fortschritts-Log alle 256 MB
 # Kein führender Punkt, kein Markup, keine Pfadzeichen, max. 255 Zeichen.
 _UPLOAD_NAME_RE = re.compile(r"^[^<>\"'/\\\x00-\x1f\s.][^<>\"'/\\\x00-\x1f]{0,254}$")
 
+# Dateisysteme ohne harte Links melden das so (link(2): EPERM; FUSE und
+# Netzlaufwerke auch ENOTSUP/ENOSYS).
+_NO_HARDLINK = {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
+
+
+def _place_exclusive(tmp_path: str, dest: Path) -> None:
+    """Fertige Zwischendatei unter dem Zielnamen ablegen, ohne je eine
+    vorhandene Datei zu ersetzen. Wirft FileExistsError bei belegtem Namen.
+
+    `os.replace` ueberschreibt stillschweigend; zwischen der Frage „Name
+    frei?" und dem Ablegen liegt aber der ganze Upload, und zwei
+    gleichzeitige Uploads desselben Namens haben einander so ersetzt
+    (Log 07.09.2026). `link(2)` legt den Namen atomar an und scheitert,
+    wenn es ihn schon gibt („If newpath exists, it will not be
+    overwritten") — das Maildir-Verfahren. Danach verschwindet nur der
+    Zwischenname; der Inhalt wird nicht mehr angefasst.
+
+    Kennt das Dateisystem keine harten Links, belegt eine mit O_EXCL
+    angelegte leere Datei den Namen, und die Zwischendatei ersetzt genau
+    diese. Zum Schluss der Verzeichniseintrag auf die Platte (fsync(2):
+    der Eintrag im Verzeichnis braucht ein eigenes fsync).
+    """
+    try:
+        os.link(tmp_path, dest)
+    except FileExistsError:
+        raise
+    except OSError as e:
+        if e.errno not in _NO_HARDLINK:
+            raise
+        os.close(os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        os.replace(tmp_path, dest)
+    else:
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+    try:
+        dir_fd = os.open(dest.parent, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(dir_fd)
+    except OSError:
+        pass  # manche Netzlaufwerke kennen kein fsync auf Verzeichnissen
+    finally:
+        os.close(dir_fd)
+
 
 @router.put("/api/album/{space}/{album_name}/file/{filename}")
 async def upload_file(
@@ -654,8 +704,11 @@ async def upload_file(
     if dest.exists():
         raise HTTPException(409, _t("album.file_exists", request, {"file": filename}))
 
-    # Streamen nach tmp im Zielordner, dann atomar umbenennen — ein
-    # Verbindungsabbruch hinterlässt nie eine halbe Zieldatei.
+    # Streamen nach tmp im Zielordner, auf die Platte durchschreiben, dann
+    # unter dem Zielnamen ablegen — ein Verbindungsabbruch hinterlässt nie
+    # eine halbe Zieldatei, ein Stromausfall keine leere, und ein zweiter
+    # Upload desselben Namens ersetzt den ersten nicht (_place_exclusive).
+    # Die Prüfung oben spart nur die Übertragung; entschieden wird hier.
     size = 0
     fd, tmp_path = tempfile.mkstemp(dir=album_dir, prefix=".upload_tmp.", suffix=suffix)
     try:
@@ -665,9 +718,18 @@ async def upload_file(
                 if size > _UPLOAD_MAX_BYTES:
                     raise HTTPException(413, _t("album.upload_too_large", request))
                 f.write(chunk)
-        if size == 0:
-            raise HTTPException(400, _t("album.upload_empty", request))
-        os.replace(tmp_path, dest)
+            if size == 0:
+                raise HTTPException(400, _t("album.upload_empty", request))
+            f.flush()
+            # fsync kann bei einem langen Video Sekunden dauern: im Thread,
+            # damit die Hauptschleife währenddessen andere bedient.
+            await asyncio.to_thread(os.fsync, f.fileno())
+        try:
+            await asyncio.to_thread(_place_exclusive, tmp_path, dest)
+        except FileExistsError:
+            logger.info("Upload: %s/%s/%s abgelehnt — Name wurde während "
+                        "der Übertragung belegt", space, album_name, filename)
+            raise HTTPException(409, _t("album.file_exists", request, {"file": filename}))
     except BaseException:
         try:
             os.unlink(tmp_path)

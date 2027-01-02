@@ -98,3 +98,102 @@ def test_upload_viewer_nicht_in_den_familienbestand(client, login):
     r = client.put(f"/api/album/shared/{quote('Egal')}/file/"
                    f"{quote('2026-09-02_13-30-00.jpg')}", content=_jpeg_bytes())
     assert r.status_code == 403
+
+
+# --- Ablegen ohne Überschreiben, mit Durchschreiben (02.01.2027) -----------
+
+def test_place_exclusive_ersetzt_nie(tmp_path):
+    """Der Kern: ein belegter Name bleibt, wie er ist."""
+    import pytest
+    from routers.album_files import _place_exclusive
+    dest = tmp_path / "a.jpg"
+    dest.write_bytes(b"erster")
+    tmp = tmp_path / ".upload_tmp.x.jpg"
+    tmp.write_bytes(b"zweiter")
+    with pytest.raises(FileExistsError):
+        _place_exclusive(str(tmp), dest)
+    assert dest.read_bytes() == b"erster"
+    assert tmp.exists()  # der Aufrufer räumt sie weg
+
+    frei = tmp_path / "b.jpg"
+    _place_exclusive(str(tmp), frei)
+    assert frei.read_bytes() == b"zweiter" and not tmp.exists()
+
+
+def test_place_exclusive_ohne_harte_links(tmp_path, monkeypatch):
+    """Dateisystem ohne harte Links: derselbe Vertrag über O_EXCL."""
+    import errno
+    import os
+    import pytest
+    from routers import album_files
+
+    def kein_link(src, dst, **kw):
+        raise OSError(errno.EPERM, "keine harten Links")
+    monkeypatch.setattr(album_files.os, "link", kein_link)
+
+    tmp = tmp_path / ".upload_tmp.x.jpg"
+    tmp.write_bytes(b"neu")
+    frei = tmp_path / "b.jpg"
+    album_files._place_exclusive(str(tmp), frei)
+    assert frei.read_bytes() == b"neu" and not tmp.exists()
+
+    tmp.write_bytes(b"zweiter")
+    with pytest.raises(FileExistsError):
+        album_files._place_exclusive(str(tmp), frei)
+    assert frei.read_bytes() == b"neu"
+    assert os.path.exists(tmp)
+
+
+def test_upload_name_waehrend_der_uebertragung_belegt(client, login, personal_album,
+                                                      monkeypatch):
+    """Zwei Uploads desselben Namens: Der zweite kommt durch die Prüfung
+    „Name frei?", während der erste noch nicht abgelegt ist. Früher
+    ersetzte er ihn (Log 07.09.2026). Jetzt: 409, die erste Datei bleibt,
+    keine Zwischendatei bleibt liegen. Der erste Upload wird hier
+    nachgestellt, indem die Datei im Moment des Durchschreibens erscheint."""
+    import os
+    from pathlib import Path
+    from routers import album_files
+
+    name = "2026-09-02_14-00-00.jpg"
+    echtes_fsync = os.fsync
+    gesehen = {}
+
+    def fsync_und_erster_upload(fd):
+        echtes_fsync(fd)
+        if "ordner" not in gesehen:
+            ordner = Path(os.readlink(f"/proc/self/fd/{fd}")).parent
+            gesehen["ordner"] = ordner
+            (ordner / name).write_bytes(b"erster Upload")
+    monkeypatch.setattr(album_files.os, "fsync", fsync_und_erster_upload)
+
+    login()
+    r = _put(client, personal_album, name)
+    assert r.status_code == 409, r.text
+    ordner = gesehen["ordner"]
+    assert (ordner / name).read_bytes() == b"erster Upload"
+    assert not [p for p in ordner.iterdir() if p.name.startswith(".upload_tmp.")]
+
+
+def test_upload_schreibt_vor_dem_ablegen_durch(client, login, personal_album, monkeypatch):
+    """fsync auf die Zwischendatei, bevor der Zielname entsteht; danach
+    fsync auf das Verzeichnis."""
+    import os
+    import stat
+    from routers import album_files
+
+    name = "2026-09-02_15-00-00.jpg"
+    echtes_fsync = os.fsync
+    ablauf = []
+
+    def merken(fd):
+        ziel = os.readlink(f"/proc/self/fd/{fd}")
+        art = "ordner" if stat.S_ISDIR(os.fstat(fd).st_mode) else "datei"
+        da = os.path.exists(os.path.join(ziel if art == "ordner" else os.path.dirname(ziel), name))
+        ablauf.append((art, da))
+        echtes_fsync(fd)
+    monkeypatch.setattr(album_files.os, "fsync", merken)
+
+    login()
+    assert _put(client, personal_album, name).status_code == 200
+    assert ablauf == [("datei", False), ("ordner", True)]
