@@ -8,9 +8,11 @@ GET    /api/album/{space}/{album_name}/unassigned-documents
 GET    /api/recycle-status/{space}
 DELETE /api/album/{space}/{album_name}/file
 PUT    /api/album/{space}/{album_name}/file/{filename}   (Upload, 09/2026)
+POST   /api/album/{space}/{album_name}/file-check        (liegt der Inhalt schon da?)
 """
 import asyncio
 import errno
+import hashlib
 import json
 import logging
 import os
@@ -650,6 +652,154 @@ def _place_exclusive(tmp_path: str, dest: Path) -> None:
         os.close(dir_fd)
 
 
+# ---------------------------------------------------------------------------
+# Pruefsumme (02.01.2027, privat/docs/specs/UPLOAD.md Stufe 2)
+#
+# Der Upload hatte keine Stelle, die prueft, ob die Datei auf der NAS
+# dieselbe ist wie auf dem Geraet; ein genullter Aufnahmeort blieb deshalb
+# vier Monate unbemerkt. Mit dem Kopf X-MPD-SHA256 sagt der Client, was er
+# schickt. Der Server rechnet beim Schreiben mit, lehnt bei Abweichung ab
+# und erkennt am Inhalt, ob die Datei im Zielordner schon liegt. Muster:
+# Immich (Pruefsumme im Kopf, Vorabfrage vor der Uebertragung), Nextcloud
+# (OC-Checksum, Ablehnung bei Abweichung).
+#
+# Die Pruefsumme lebt nur waehrend der Uebertragung und beim Namenskonflikt
+# (Vergleich gegen die Dateien EINER Namensfamilie in EINEM Ordner). Keine
+# Inhalts-Datenbank, kein Zustand neben den Dateien.
+# ---------------------------------------------------------------------------
+
+_SHA256_HEADER = "x-mpd-sha256"
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_MAX_NAME_TRIES = 10000
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(1 << 20)
+            if not block:
+                return h.hexdigest()
+            h.update(block)
+
+
+def _has_content(path: Path, sha256: str, size: int) -> bool:
+    """Traegt diese Datei genau diesen Inhalt? Erst die Groesse (kostet
+    nichts), nur bei gleicher Groesse wird gelesen."""
+    try:
+        if not path.is_file() or path.stat().st_size != size:
+            return False
+        return _sha256_file(path) == sha256
+    except OSError:
+        return False
+
+
+def _numbered(filename: str, n: int) -> str:
+    """Ausweichname im Schema der App: `name.jpg` → `name-2.jpg`."""
+    p = Path(filename)
+    return f"{p.stem}-{n}{p.suffix}"
+
+
+def _find_same_content(album_dir: Path, filename: str, sha256: str, size: int) -> Optional[str]:
+    """Name, unter dem genau dieser Inhalt im Ordner schon liegt: unter
+    `filename` selbst oder einem seiner Ausweichnamen (`-2`, `-3` …, auch
+    mit Luecken). None, wenn nicht."""
+    if _has_content(album_dir / filename, sha256, size):
+        return filename
+    p = Path(filename)
+    family = re.compile(rf"^{re.escape(p.stem)}-(\d+){re.escape(p.suffix)}$")
+    try:
+        names = sorted(
+            (int(m.group(1)), e.name)
+            for e in os.scandir(album_dir)
+            if (m := family.match(e.name)) and e.is_file(follow_symlinks=False)
+        )
+    except OSError:
+        return None
+    for _, name in names:
+        if _has_content(album_dir / name, sha256, size):
+            return name
+    return None
+
+
+def _place_checked(tmp_path: str, album_dir: Path, filename: str,
+                   sha256: str, size: int) -> tuple[str, bool]:
+    """Zwischendatei ablegen, wenn ihr Inhalt im Ordner noch nicht liegt.
+    Liefert (Name auf dem Server, war schon da).
+
+    - Inhalt liegt schon da (unter dem Namen oder einem Ausweichnamen):
+      nichts wird geschrieben, der vorhandene Name kommt zurueck.
+    - Name frei: ablegen.
+    - Name belegt, anderer Inhalt: der Server vergibt den naechsten freien
+      Ausweichnamen selbst, ohne die fruehere Grenze von sechs Versuchen
+      der App (eine Serie von mehr als sechs Aufnahmen in einer Sekunde
+      blieb daran haengen).
+
+    Zwei gleichzeitige Uploads desselben Inhalts: der zweite scheitert am
+    belegten Namen, findet dort den gleichen Inhalt und meldet „schon da".
+    """
+    existing = _find_same_content(album_dir, filename, sha256, size)
+    if existing is not None:
+        return existing, True
+    for n in range(1, _MAX_NAME_TRIES + 1):
+        candidate = filename if n == 1 else _numbered(filename, n)
+        target = album_dir / candidate
+        try:
+            _place_exclusive(tmp_path, target)
+            return candidate, False
+        except FileExistsError:
+            if _has_content(target, sha256, size):
+                return candidate, True
+    raise FileExistsError(filename)
+
+
+def _upload_target(request: Request, session, space: str, album_name: str, filename: str) -> Path:
+    """Gemeinsame Pruefung fuer Upload und Vorabfrage: Recht, Ordner- und
+    Dateiname, Endung. Liefert den Zielordner (muss nicht existieren)."""
+    from routers.albums import _is_safe_album_name  # lazy: kein Import-Zyklus
+
+    # Beitrags-Recht statt Kurator-Recht: Editoren laden auch in den
+    # Shared-Durchlauf (Kuratier-Modell C+, 02.09.2026)
+    if not can_contribute(session, space):
+        raise HTTPException(403, _t("album.space_readonly", request, {"space": space, "role": session.role}))
+    if not _is_safe_album_name(album_name):
+        raise HTTPException(400, _t("common.invalid_path", request))
+    if not _UPLOAD_NAME_RE.match(filename) or ".." in filename:
+        raise HTTPException(400, _t("album.invalid_filename", request))
+    if Path(filename).suffix.lower() not in _MEDIA_EXTS:
+        raise HTTPException(415, _t("album.only_photos_allowed", request, {"exts": ", ".join(sorted(_MEDIA_EXTS))}))
+    base = get_path(session, space).resolve()
+    album_dir = (base / album_name).resolve()
+    if not album_dir.is_relative_to(base):
+        raise HTTPException(400, _t("common.invalid_path", request))
+    return album_dir
+
+
+class FileCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filename: str = Field(min_length=1)
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    size: int = Field(ge=1)
+
+
+@router.post("/api/album/{space}/{album_name}/file-check")
+async def check_file(request: Request, space: str, album_name: str, body: FileCheckRequest):
+    """Vorabfrage vor einem Upload: Liegt genau dieser Inhalt im Ordner
+    schon unter `filename` oder einem seiner Ausweichnamen? Dann muss der
+    Client nichts uebertragen (bei einem Video sind das Minuten).
+
+    Antwort immer 200: {"duplicate": false} oder
+    {"duplicate": true, "filename": "<Name auf dem Server>"}.
+    """
+    session = require_session(request)
+    album_dir = _upload_target(request, session, space, album_name, body.filename)
+    if not album_dir.is_dir():
+        return {"duplicate": False, "filename": None}
+    name = await asyncio.to_thread(
+        _find_same_content, album_dir, body.filename, body.sha256.lower(), body.size)
+    return {"duplicate": name is not None, "filename": name}
+
+
 @router.put("/api/album/{space}/{album_name}/file/{filename}")
 async def upload_file(
     request: Request,
@@ -667,31 +817,26 @@ async def upload_file(
     - add_to_album=true hängt die Datei zusätzlich als Element an die
       album.json an (Backup + atomares Schreiben wie beim Album-Speichern);
       erfordert ein existierendes Album.
+    - Kopf X-MPD-SHA256 (64 Hex, optional): der Server vergleicht mit dem,
+      was er geschrieben hat (Abweichung → 422, nichts wird abgelegt),
+      erkennt vorhandenen Inhalt ("duplicate": true, nichts wird
+      geschrieben) und vergibt bei belegtem Namen mit anderem Inhalt selbst
+      den Ausweichnamen ("renamed_from"). Ohne Kopf: wie bisher, 409 bei
+      belegtem Namen. Die Antwort trägt immer "sha256".
     """
-    from routers.albums import _is_safe_album_name  # lazy: kein Import-Zyklus
-
     session = require_session(request)
-    # Beitrags-Recht statt Kurator-Recht: Editoren laden auch in den
-    # Shared-Durchlauf (Kuratier-Modell C+, 02.09.2026)
-    if not can_contribute(session, space):
-        raise HTTPException(403, _t("album.space_readonly", request, {"space": space, "role": session.role}))
-
-    if not _is_safe_album_name(album_name):
-        raise HTTPException(400, _t("common.invalid_path", request))
-    if not _UPLOAD_NAME_RE.match(filename) or ".." in filename:
-        raise HTTPException(400, _t("album.invalid_filename", request))
+    album_dir = _upload_target(request, session, space, album_name, filename)
     suffix = Path(filename).suffix.lower()
-    if suffix not in _MEDIA_EXTS:
-        raise HTTPException(415, _t("album.only_photos_allowed", request, {"exts": ", ".join(sorted(_MEDIA_EXTS))}))
+
+    given = request.headers.get(_SHA256_HEADER)
+    if given is not None:
+        given = given.strip().lower()
+        if not _SHA256_RE.match(given):
+            raise HTTPException(400, _t("album.upload_checksum_invalid", request))
 
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > _UPLOAD_MAX_BYTES:
         raise HTTPException(413, _t("album.upload_too_large", request))
-
-    base      = get_path(session, space).resolve()
-    album_dir = (base / album_name).resolve()
-    if not album_dir.is_relative_to(base):
-        raise HTTPException(400, _t("common.invalid_path", request))
 
     # Eingangsordner-Fall: Ordner bei Bedarf anlegen (eine Ebene, kein parents)
     if not album_dir.exists():
@@ -700,16 +845,23 @@ async def upload_file(
     elif not album_dir.is_dir():
         raise HTTPException(400, _t("common.invalid_path", request))
 
-    dest = album_dir / filename
-    if dest.exists():
+    # Ohne Prüfsumme: belegter Name ist sofort ein 409 (spart die
+    # Übertragung). Mit Prüfsumme entscheidet der Inhalt, und der steht
+    # erst fest, wenn alles gelesen ist. Vorher zu antworten ginge auch
+    # nicht gut: der Client schreibt dann in eine geschlossene Verbindung
+    # und sieht einen Abbruch statt der Antwort. Wer die Übertragung
+    # sparen will, fragt vorher file-check.
+    if given is None and (album_dir / filename).exists():
         raise HTTPException(409, _t("album.file_exists", request, {"file": filename}))
 
     # Streamen nach tmp im Zielordner, auf die Platte durchschreiben, dann
     # unter dem Zielnamen ablegen — ein Verbindungsabbruch hinterlässt nie
     # eine halbe Zieldatei, ein Stromausfall keine leere, und ein zweiter
     # Upload desselben Namens ersetzt den ersten nicht (_place_exclusive).
-    # Die Prüfung oben spart nur die Übertragung; entschieden wird hier.
     size = 0
+    digest = hashlib.sha256()
+    final_name = filename
+    duplicate = False
     fd, tmp_path = tempfile.mkstemp(dir=album_dir, prefix=".upload_tmp.", suffix=suffix)
     try:
         with os.fdopen(fd, "wb") as f:
@@ -717,19 +869,31 @@ async def upload_file(
                 size += len(chunk)
                 if size > _UPLOAD_MAX_BYTES:
                     raise HTTPException(413, _t("album.upload_too_large", request))
+                digest.update(chunk)
                 f.write(chunk)
             if size == 0:
                 raise HTTPException(400, _t("album.upload_empty", request))
+            sha256 = digest.hexdigest()
+            if given is not None and sha256 != given:
+                logger.warning("Upload: %s/%s/%s abgelehnt — Prüfsumme weicht ab "
+                               "(%d Bytes empfangen)", space, album_name, filename, size)
+                raise HTTPException(422, _t("album.upload_checksum_mismatch", request))
             f.flush()
             # fsync kann bei einem langen Video Sekunden dauern: im Thread,
             # damit die Hauptschleife währenddessen andere bedient.
             await asyncio.to_thread(os.fsync, f.fileno())
         try:
-            await asyncio.to_thread(_place_exclusive, tmp_path, dest)
+            if given is None:
+                await asyncio.to_thread(_place_exclusive, tmp_path, album_dir / filename)
+            else:
+                final_name, duplicate = await asyncio.to_thread(
+                    _place_checked, tmp_path, album_dir, filename, sha256, size)
         except FileExistsError:
             logger.info("Upload: %s/%s/%s abgelehnt — Name wurde während "
                         "der Übertragung belegt", space, album_name, filename)
             raise HTTPException(409, _t("album.file_exists", request, {"file": filename}))
+        if duplicate:
+            os.unlink(tmp_path)
     except BaseException:
         try:
             os.unlink(tmp_path)
@@ -737,12 +901,33 @@ async def upload_file(
             pass
         raise
 
+    dest = album_dir / final_name
+    from core.thumb_pipeline import etag_for
+    if duplicate:
+        # Nichts geschrieben: kein Element, keine Vorschau, kein neuer Index.
+        thumbnails, original = media_urls(space, album_name, final_name,
+                                          version=etag_for(dest)[:16])
+        logger.info("Upload: %s/%s/%s liegt schon da als %s (gleiche Prüfsumme)",
+                    space, album_name, filename, final_name)
+        return {
+            "success"   : True,
+            "filename"  : final_name,
+            "size"      : size,
+            "type"      : "photo" if suffix in _PHOTO_EXTS else "video",
+            "element"   : None,
+            "thumbnails": thumbnails,
+            "original"  : original,
+            "editable_format": is_editable(final_name),
+            "sha256"    : sha256,
+            "duplicate" : True,
+        }
+
     elem = None
     if add_to_album:
         album_json_path = album_dir / "album.json"
         if not album_json_path.exists():
             raise HTTPException(400, _t("album.upload_needs_album", request))
-        elem = _append_media_element(album_json_path, filename, suffix,
+        elem = _append_media_element(album_json_path, final_name, suffix,
                                      context=f"Upload {album_name}", request=request)
 
     # Performance-Paket 03.09.2026: Thumbs sofort im Hintergrund erzeugen
@@ -750,22 +935,27 @@ async def upload_file(
     if suffix in _PHOTO_EXTS:
         _warm_in_background(dest)
     invalidate_timeline_index(album_dir)
-    from core.thumb_pipeline import etag_for
-    thumbnails, original = media_urls(space, album_name, filename,
+    thumbnails, original = media_urls(space, album_name, final_name,
                                       version=etag_for(dest)[:16])
-    logger.info("Upload: %s/%s/%s (%d Bytes%s)", space, album_name, filename,
-                size, ", ins Album" if add_to_album else "")
-    return {
+    logger.info("Upload: %s/%s/%s (%d Bytes%s%s)", space, album_name, final_name,
+                size, ", ins Album" if add_to_album else "",
+                f", Name {filename} war belegt" if final_name != filename else "")
+    result = {
         "success"   : True,
-        "filename"  : filename,
+        "filename"  : final_name,
         "size"      : size,
         "type"      : "photo" if suffix in _PHOTO_EXTS else "video",
         "element"   : elem,
         "thumbnails": thumbnails,
         "original"  : original,
         # Format-Haelfte der Bearbeitbarkeit, wie in der Album-Antwort.
-        "editable_format": is_editable(filename),
+        "editable_format": is_editable(final_name),
+        "sha256"    : sha256,
+        "duplicate" : False,
     }
+    if final_name != filename:
+        result["renamed_from"] = filename
+    return result
 
 
 # ---------------------------------------------------------------------------
